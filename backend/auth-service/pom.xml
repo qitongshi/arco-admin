@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.ontology.admin</groupId>
+    <artifactId>admin-platform</artifactId>
+    <version>2.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>auth-service</artifactId>
+  <name>身份认证上下文 - 四层（Step 3 + Step 3 续）</name>
+  <description>
+    已交付 domain / application / infrastructure / interfaces 四层 + bootstrap 组合根。
+    全部代码零框架依赖（不引 Spring / MyBatis / Redis / MQ），保证领域层与应用层纯净；
+    Spring Cloud Alibaba 注解与中间件 SDK 在 Step 4 注入，业务代码零改动。
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.ontology.admin</groupId>
+      <artifactId>common-domain</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+</project>

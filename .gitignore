@@ -1,0 +1,31 @@
+# Maven / JVM 构建产物
+target/
+*.class
+*.jar
+*.war
+*.ear
+!**/src/main/**/*.jar
+!**/src/test/**/*.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# Agent 工作区（本地临时状态，不入库）
+.codebuddy/
+
+# 日志与临时文件
+*.log
+*.tmp
+*.bak
+*.swp

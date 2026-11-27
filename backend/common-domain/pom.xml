@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.ontology.admin</groupId>
+    <artifactId>admin-platform</artifactId>
+    <version>2.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>common-domain</artifactId>
+  <name>Shared Kernel - 公共领域基座</name>
+  <description>
+    DDD 共享内核：聚合根基类、值对象标记、领域事件接口、规约、仓储契约、ID 生成端口。
+    本模块零框架依赖（不引 Spring / MyBatis / MQ），保证 domain 层纯净，可在所有微服务复用。
+  </description>
+
+  <!-- 刻意不加任何依赖：领域层不依赖框架是硬性约束 -->
+  <dependencies/>
+</project>

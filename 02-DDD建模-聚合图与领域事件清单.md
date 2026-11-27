@@ -1,0 +1,649 @@
+# DDD 建模输出 V2.0 —— 聚合图 + 领域事件清单
+
+> 本文从《领域本体 V2.0》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（公理 A1~A17）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文是 **Step 3 领域层编码**的直接输入。
+>
+> V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
+> 菜单派生、SELF 语义修正、A3 并集归领域服务、审计 A17 独占读、达梦兼容、事件缺漏补齐、Step 编号回归。
+> 变更依据见 `04-本体变更单-V1.1至V2.0.md`。
+
+---
+
+## 第一部分：全局视图
+
+### 1. 事件风暴全景
+
+```mermaid
+flowchart LR
+  subgraph Auth[身份认证上下文]
+    IE[UserIdentity 聚合] -->|IdentityCreated 纯通知| NOTE[审计/欢迎]
+    IE -->|IdentityDisabled / PasswordChanged| SESS[会话失效 A14]
+    MEM[User 成员聚合] -->|MemberJoined / MemberLeft| PERM
+    MEM -->|MemberDutySwitched| SESS
+    MEM -->|LoginSucceeded / LoginFailed / UserLocked / UserUnlocked| AUDIT
+  end
+  subgraph Tenant[租户上下文]
+    T[Tenant 聚合] -->|TenantCreated / Disabled / Expired / TenantInitFailed| ALL[各上下文 ACL 快照]
+    T -->|TenantCreated| PERM
+  end
+  subgraph Org[组织上下文]
+    O[Organization 聚合] -->|OrgTreeChanged| PERM
+  end
+  subgraph Perm[权限与RBAC上下文]
+    R[Role 聚合 含三员] -->|RolePermissionAssigned / Granted / Revoked| AUTHQ[permVersion INCR 懒失效]
+    R -->|DutyConflictRejected| AUDIT
+    R -->|DataScopeChanged| DS[DataScopeResolver 快照失效]
+  end
+  subgraph Dict[字典上下文]
+    D[DictionaryType 聚合] -->|DictionaryChanged| FE[前端字典缓存失效]
+  end
+  subgraph Config[配置上下文]
+    C[SystemConfig 聚合] -->|ConfigChanged| ALL
+  end
+  subgraph File[文件上下文]
+    F[FileResource 聚合] -->|FileUploaded / FileDeleted| AUDIT
+  end
+  AUDIT[审计日志上下文<br/>append-only + A17 独占读]
+  AUDIT -->|AuditLogAccessed| AUDIT
+
+  classDef agg fill:#e8f3ff,stroke:#4a90e2
+  classDef infra fill:#f5f5f5,stroke:#999
+  class IE,MEM,T,O,R,D,F,C,AUDIT agg
+  class ALL,FE,AUTHQ,DS,NOTE,SESS infra
+```
+
+### 2. 事务边界总原则（V2.0 修订）
+
+| 场景 | 一致性策略 | 落地 |
+|---|---|---|
+| 单个聚合内部状态变更 | **强一致**，一个本地事务 | 聚合根方法内校验规约 + 仓储保存 |
+| **同一上下文内跨聚合**（创建 UserIdentity → 首次入住创建 User） | **同步强一致，同库本地事务**（裁决 4/5） | 邀请用例在一个事务内建完双聚合；`IdentityCreated` **降级为纯通知**，不承担创建成员职责 |
+| 跨上下文（Tenant 创建 → 根组织 + 3 个租户级三员角色 + 履职身份） | **Saga 补偿**，唯一允许用 Seata 的场景 | 全部成功才发 `TenantCreated`；失败发 `TenantInitFailed` 并补偿回滚 |
+| 跨上下文的读（登录取权限、数据权限取组织树、租户状态） | **ACL + 本地快照 + 缓存** | Feign + Redis；租户停用/到期事件高优先级通道；网关每次请求复核 A14 |
+| 审计 | **事件订阅，异步 append-only** | 订阅各上下文事件 + 接口切面双保险；查询侧单独只读服务并实施 A17 |
+
+> **取舍理由（防止被误读为违反 DDD）**：同库同上下文的两个聚合用本地事务不是反模式；领域事件的解耦价值在**跨上下文**，而非把同一库里的两张表拆成异步。此取舍已写进本体风险说明。
+
+### 3. 事件信封统一结构
+
+```json
+{
+  "eventId": "全局唯一（雪花），消费端幂等去重（Redis SETNX 24h）",
+  "eventType": "MemberJoined",
+  "occurredAt": "ISO-8601",
+  "version": 1,
+  "aggregateType": "User",
+  "aggregateId": "userId",
+  "tenantId": "真实租户ID / PLATFORM / 空（平台级）",
+  "identityId": "身份相关事件必填",
+  "dutyScope": "PLATFORM / TENANT（三员相关事件必填）",
+  "traceId": "链路追踪ID",
+  "payload": {}
+}
+```
+
+**RocketMQ 分区策略（V2.0 补齐）**：topic 按上下文划分；租户级事件 partition key = `tenantId`（同租户有序）；**全局层高频事件（`IdentityCreated`）partition key = `identityId`**，避免固定 key 把全部自然人注册串行化；平台级低频事件（Dictionary / Config / 三员矩阵）用固定 key 保证全局有序。
+
+### 4. DomainEvent 分层归属（P0-5 修复，明确无歧义）
+
+| 内容 | 所在层 | 说明 |
+|---|---|---|
+| `DomainEvent` 接口 / 基类、事件类型枚举、payload 语义 | **domain** | 领域层只依赖此接口，聚合根 `registerEvent()` 收集 |
+| 技术信封（eventId / traceId / 序列化）、Outbox 表与投递器、幂等表、RocketMQ SDK | **infrastructure** | domain 不依赖任何 MQ SDK |
+| 事务提交后统一发布 | **application** | 编排发布时机，不写业务规则 |
+
+---
+
+## 第二部分：各上下文聚合图与建模明细
+
+### 1. 身份认证上下文 Auth（双聚合 + 服务端会话）
+
+#### 聚合图
+
+```mermaid
+classDiagram
+  class UserIdentity {
+    <<AggregateRoot>>
+    +identityId: IdentityId
+    +email: Email
+    +mobile: Mobile
+    +credential: Credential
+    +identityStatus: IdentityStatus
+    +changePassword(old, new)
+    +changeContact(email, mobile)
+    +disable()
+  }
+  class User {
+    <<AggregateRoot>>
+    +userId: UserId
+    +identityId: IdentityId
+    +tenantId: TenantId
+    +username: String
+    +nickname: String
+    +orgId: OrgId
+    +userType: NORMAL
+    +status: MemberStatus
+    +lockedUntil: DateTime
+    +joinTenant(identityId, tenantId, orgId)
+    +lock(until)
+    +unlock()
+    +disable()
+  }
+  class SessionState {
+    <<AggregateRoot 服务端>>
+    +identityId
+    +activeTenantId
+    +userId
+    +activeDuty: ActiveDuty
+    +permKeys: PermKey[]
+    +permVersion: long
+    +assertValid(A2, A14)
+    +switchDuty(duty)
+  }
+  class Credential {
+    <<ValueObject 不可变>>
+    +passwordHash
+    +verify(raw)
+  }
+  class ActiveDuty {
+    <<ValueObject 不可变>>
+    +dutyScope: DutyScope
+    +adminDutyType: AdminDutyType
+  }
+  class DutySeparationMatrix {
+    <<ValueObject 不可变>>
+    +isConflict(holder, duty, scope)
+  }
+  UserIdentity *-- Credential
+  User ..> UserIdentity : identityId 仅ID引用
+  SessionState *-- ActiveDuty
+  SessionState ..> DutySeparationMatrix : 校验
+  SessionState ..> User
+```
+
+> **V2.0 变更**：①`User.assignRole()` **移除**（P1-8），授权动作唯一归属 Permission 上下文；②新增服务端 `SessionState` 聚合持有 permKeys / activeDuty / permVersion，**薄 token 不携带任何授权信息**（A2/A14）；③删除 V1.1 悬空的 `DataScopeSnapshot`（数据权限快照归 Permission 上下文的 DataScopeResolver）。
+
+#### 聚合明细
+
+| 聚合 | 根 | 值对象 | 不变量 |
+|---|---|---|---|
+| UserIdentity | UserIdentity | IdentityId、Email、Mobile、Credential、IdentityStatus | email/mobile 至少其一且全局唯一(A13)；passwordHash 绝不出现在 VO/DTO/日志；identity 停用使全部会话失效(A11/A14) |
+| User（成员） | User | UserId、TenantId、OrgId、Username、MemberStatus | 必属唯一租户(A1，含 PLATFORM 哨兵)；username 租户内唯一(A13)；orgId 同租户（平台域取 PLATFORM_ORG）；状态流转 A11 |
+| SessionState（服务端） | SessionState | ActiveDuty、TenantScope、PermKey | 每次请求 `assertValid()` 复核 A14；`permVersion` 不一致则重算；`switchDuty()` 须换发会话并入审计(A16)；会话不可被客户端伪造 |
+
+#### 领域服务 / 规约 / 仓储契约
+
+- **领域服务**
+  - `CredentialVerifier`：凭证 + identityStatus（A2）；
+  - `TenantSelector`：按 identityId 列可用成员，生成 TenantScope；平台域单独列出(A15)；
+  - `PermissionGrantCollector`（端口在 domain，实现在 infrastructure ACL）：Feign 取 permKey 并集，写服务端会话态；缓存 `permVersion:{tenantId}` 用 **Redis INCR 单调懒失效**，不建角色→成员反向索引、不做全量清理；
+  - `DutySeparationSpec`【V2.0 新增】：按 `dutyScope` 分支实现 A16——平台层静态互斥（3 个自然人）、租户层动态互斥（单会话单 ActiveDuty + 兼任审批校验）；**`RoleGranted` 前置校验**，冲突则发 `DutyConflictRejected`；
+  - `SessionValiditySpec`【V2.0 新增】：A14 每次请求复核（identity / 成员 / 租户 / activeDuty / permVersion）。
+- **规约清单**：`IdentityContactUniqueSpec`(A13)、`CredentialValidSpec`、`IdentityActiveSpec`、`MemberActiveSpec`、`LockExpiredSpec`、`UsernameUniqueInTenantSpec`、`MemberOrgTenantMatchSpec`(A1)、`DutySeparationSpec`(A16)、`SessionValiditySpec`(A14)。
+- **仓储接口（domain 层，只定义不实现）**
+  - `UserIdentityRepository`：`findByEmail` / `findByMobile` / `findById` / `save`
+  - `UserRepository`：`findByIdentityId` / `findByTenantAndUsername` / `findByTenantAndId` / `save`
+  - `SessionStateRepository`：`findByTokenId` / `save` / `invalidateByIdentityId`（A14 会话失效）
+
+#### 领域事件清单
+
+| 事件 | 触发 | payload | 发布者 | 订阅者 / 动作 |
+|---|---|---|---|---|
+| `IdentityCreated` | 自然人注册/邀请注册成功 | identityId, email?, mobile? | UserIdentity 聚合 | **纯通知**：Audit、欢迎流程（**不再创建成员**） |
+| `IdentityDisabled` | 全局停用 | identityId | UserIdentity 聚合 | Auth `invalidateByIdentityId`(A14)；Audit |
+| `PasswordChanged` | 改密成功 | identityId（不含 hash） | UserIdentity 聚合 | Auth 强制其他会话下线(A14)；Audit |
+| `MemberJoined` | 入住租户成功（本地事务内） | userId, identityId, tenantId, orgId | User 聚合 | Permission 授默认角色；Audit |
+| `MemberLeft` | 退出租户（逻辑删） | userId, tenantId, identityId | User 聚合 | Permission 回收角色；Auth 会话失效；Audit |
+| `UserLocked` | 连续失败达阈值 | userId, tenantId, lockedUntil | User 聚合 | Auth 会话失效；Audit |
+| `UserUnlocked`【V2.0 补】 | 锁定到期定时任务 / 手动解锁 | userId, tenantId | User 聚合 | Audit |
+| `LoginSucceeded` / `LoginFailed` | A2 判定结果 | identityId?, userId?, tenantId?, activeDuty?, reason? | 应用服务（事实由领域规约判定） | Audit；风控 |
+| `TenantSwitched` | 换租户成功 | identityId, from/toTenantId | 应用服务 | Audit；新租户会话态重建 |
+| `MemberDutySwitched`【V2.0 新增】 | 租户层兼任者切换履职身份 | userId, tenantId, fromDuty, toDuty | SessionState 聚合 | Audit（A16 强制入审计）；permVersion 重算 |
+
+#### 双聚合交互时序（V2.0 修订）
+
+```mermaid
+sequenceDiagram
+  participant C as 客户端
+  participant G as Gateway
+  participant AS as Auth应用服务
+  participant ID as UserIdentity聚合
+  participant UM as User成员聚合
+  participant DS as DutySeparationSpec
+  participant RP as Permission ACL
+  participant SS as SessionState 服务端
+  participant MQ as RocketMQ
+
+  Note over C,MQ: 场景A：登录（三段式标识解析 + 薄 token）
+  C->>G: POST /auth/login {credential, tenantCode}
+  G->>AS: 转发（Sentinel 限流）
+  AS->>AS: ① email/mobile→全局查 UserIdentity；username→按 tenantCode 查 User 再反查 identityId
+  AS->>ID: ② CredentialVerifier + IdentityActiveSpec
+  ID-->>AS: identityId ✓
+  AS->>UM: MemberActiveSpec + LockExpiredSpec
+  UM-->>AS: ✓
+  AS->>AS: TenantAvailableSpec（ACL 快照：ENABLED & 未过期）
+  AS->>DS: ③  DutySeparationSpec 确定合法履职身份集合
+  DS-->>AS: 可激活 duties（兼任者需显式选择）
+  AS->>RP: 聚合 permKey 并集（Feign + ACL）
+  RP-->>AS: permKey[]
+  AS->>SS: ④ 写服务端会话态(permKeys, activeDuty, permVersion)
+  AS-->>C: ⑤ 薄 token(identityId, activeTenantId, userId) 不含权限
+  AS->>MQ: LoginSucceeded / LoginFailed
+
+  Note over G,SS: 场景A'：每次请求 A14 复核
+  G->>SS: assertValid()：identity/成员/租户/activeDuty/permVersion
+  SS-->>G: 有效→放行 / 失效→401 / 版本不一致→重算后放行
+
+  Note over C,MQ: 场景B：邀请入住（同步强一致，本地事务）
+  C->>AS: POST /auth/invite {email, tenantId, orgId}
+  AS->>ID: findByEmail
+  alt 已存在
+    ID-->>AS: identityId
+  else 不存在
+    AS->>ID: 创建 UserIdentity
+    ID->>MQ: IdentityCreated（纯通知）
+  end
+  AS->>UM: 同事务 joinTenant(identityId, tenantId, orgId)
+  UM->>MQ: MemberJoined
+  AS-->>C: userId（立即可登录）
+
+  Note over C,MQ: 场景C：切换租户 / 切换履职身份（均换发会话）
+  C->>AS: POST /auth/switch-tenant 或 /auth/switch-duty
+  AS->>UM: 重走 A2 校验
+  AS->>DS: DutySeparationSpec（A16）
+  AS->>RP: 重新聚合 permKey（新租户/新履职）
+  AS->>SS: 旧会话失效，写新会话态
+  AS-->>C: 换发新 token（旧立即失效）
+  AS->>MQ: TenantSwitched / MemberDutySwitched
+```
+
+---
+
+### 2. 租户上下文 Tenant
+
+```mermaid
+classDiagram
+  class Tenant {
+    <<AggregateRoot>>
+    +tenantId: TenantId
+    +tenantCode: TenantCode
+    +tenantName: String
+    +status: TenantStatus
+    +expireAt: DateTime
+    +packageId: PackageId
+    +enable()
+    +disable()
+    +extendExpire(at)
+    +changePackage(newId)
+  }
+  class PlatformSentinel {
+    <<ValueObject 不可变>>
+    +PLATFORM
+    +PLATFORM_ORG
+  }
+  class Package {
+    <<外部配置引用 非聚合>>
+    +packageId
+    +packageName
+    +capabilityQuota
+  }
+  Tenant ..> Package : packageId 引用
+  Tenant ..> PlatformSentinel : 哨兵域判定
+```
+
+| 项 | 内容 |
+|---|---|
+| 聚合根 | Tenant；Package 为**外部配置引用**（不独立成聚合，属性已补齐），`changePackage()` 为 `PackageChanged` 的事件来源（P1-5 修复） |
+| 值对象 | TenantCode、ExpirePolicy、PackageId、PlatformSentinel |
+| 规约 | `TenantCodeUniqueSpec`、`TenantAvailableSpec`、`TenantDisableSpec`、`PlatformDomainFilterSpec`(A15) |
+| 仓储 | `TenantRepository`：`findByCode` / `findById` / `save` |
+| 不变量 | tenantCode 全局唯一，`PLATFORM` 为系统保留；**租户初始化 Saga：创建 Tenant → 根组织 → 3 个租户级三员角色 → 3 个履职身份**（P1-4 修复，根组织保证 orgId 必填）；全部成功才发 `TenantCreated` |
+
+**领域事件**
+
+| 事件 | 触发 | payload | 订阅者 |
+|---|---|---|---|
+| `TenantCreated` | Saga 全部成功 | tenantId, tenantCode, packageId, rootOrgId, dutyRoleIds[3] | 各上下文 ACL 快照；Permission；Audit |
+| `TenantInitFailed`【V2.0 补】 | Saga 任一步失败 | tenantId, failedStep, reason | 补偿回滚；Audit；告警 |
+| `TenantDisabled` | 停用 | tenantId | 各快照；Auth 会话失效(A14)；Audit |
+| `TenantExpired` | 到期定时任务 | tenantId, expireAt | 同上；Auth 拒绝登录 |
+| `PackageChanged` | `changePackage()` | tenantId, old/newPackageId | 配额重载；Audit |
+
+---
+
+### 3. 权限与 RBAC 上下文 Permission
+
+```mermaid
+classDiagram
+  class Role {
+    <<AggregateRoot>>
+    +roleId: RoleId
+    +tenantId: TenantId
+    +roleKey: RoleKey
+    +roleName: String
+    +adminDutyType: AdminDutyType
+    +dutyScope: DutyScope
+    +builtIn: boolean
+    +status: RoleStatus
+    +dataScope: DataScopeType
+    +dataScopeRule: DataScopeRule
+    +permissionIds: PermKey[]
+    +assignPermission(permKey)
+    +revokePermission(permKey)
+    +setDataScope(type, orgIds)
+  }
+  class DataScopeRule {
+    <<Entity>>
+    +ruleId
+    +scopeType
+    +customOrgIds: OrgId[]
+  }
+  class DutySeparationMatrix {
+    <<ValueObject 不可变>>
+    +isConflict(holder, duty, scope)
+  }
+  class Permission {
+    <<AggregateRoot>>
+    +permissionId
+    +permKey: PermKey
+    +permType: PermType
+  }
+  class Menu {
+    <<AggregateRoot 派生可见>>
+    +menuId
+    +parentId
+    +permKey?
+    +routePath
+    +visible
+  }
+  class PermissionGrantSpec {
+    <<DomainService>>
+    +collect(userId, tenantId) PermKey[]
+    +has(userId, tenantId, permKey) boolean
+  }
+  class DataScopeResolver {
+    <<DomainService>>
+    +resolve(userId) visibleOrgIds
+  }
+  Role *-- DataScopeRule
+  Role ..> Permission : permKey 聚合内集合
+  Role ..> DutySeparationMatrix : A16 校验
+  Menu ..> Permission : permKey 展示绑定 A5
+  PermissionGrantSpec ..> Role
+  DataScopeResolver ..> Role
+```
+
+| 聚合 | 根 | 内部实体 | 值对象 | 不变量 |
+|---|---|---|---|---|
+| Role | Role | DataScopeRule | RoleKey、PermKey、DataScopeType、**AdminDutyType**、**DutyScope**、**DutySeparationMatrix** | builtIn（含三员角色）禁删/改 key(A7)；`adminDutyType ⟺ dutyScope` 成对出现；CUSTOM 必须有 rule(A6)；**`permissionIds` 在聚合内维护**（P2-5 修复，避免退回贫血模型 + 关联表 CRUD） |
+| Permission | Permission | 无 | PermKey、PermType | permKey 全局唯一、格式校验；与 Menu 分离 |
+| Menu | Menu | 无 | RoutePath、ComponentPath | 单父树无环；**角色可见菜单为 derived**，不存储 Role↔Menu 关系；`permKey 为空 ∧ visible=true → 全员可见` |
+
+#### 领域服务与规约（V2.0 关键修订）
+
+- **`PermissionGrantSpec`**（P1-9 修复）：A3 的权限并集计算与判定**归领域服务**，应用层只编排调用，不得自己拼并集或写 `contains()`；授予前先过 `DutySeparationSpec`(A16)。
+- **`DataScopeResolver`**（P0-1 修复）：输入 `userId` → 输出 `visibleOrgIds`。
+  - **`SELF = 仅本人（userId 维度）`**；`DEPT` = 主属组织；`DEPT_AND_CHILD` 经 `OrgTreePort`(infrastructure ACL) 按 OrgPath 前缀展开；`CUSTOM` 取 rule.customOrgIds；
+  - **无任何规则时按最小权限（仅本人）处理**，禁止收窄到"主属组织"（那是 DEPT 语义，会越权）；
+  - 所有数据权限判定必须调用本服务；将来支持用户级覆盖只改此类内部。
+- `DataScopeRuleConsistencySpec`、`BuiltInRoleProtectSpec`、`MenuDerivationSpec`(A5 派生规则)、`DutySeparationSpec`(A16)。
+- 仓储：`RoleRepository`（`findByRoleKey` / `findByTenant` / `findByDutyScope`）、`PermissionRepository`、`MenuRepository`（`findTreeByTenant`）。
+
+**领域事件**
+
+| 事件 | 触发 | payload | 订阅者 |
+|---|---|---|---|
+| `RolePermissionAssigned` | 角色勾选权限 | roleId, tenantId, permKeys[] | Auth `permVersion` INCR；Audit |
+| `RoleGranted` | 授权给成员（**经 DutySeparationSpec 前置校验**） | userId, tenantId, roleIds[] | Auth INCR permVersion + 会话态重算；Audit |
+| `RoleRevoked` | 取消角色 | userId, tenantId, roleIds[] | 同上（A14 保证撤销零延迟） |
+| `DutyConflictRejected`【V2.0 新增】 | A16 互斥校验拒绝 | userId, tenantId, dutyScope, conflictDuties[] | Audit（安全事件，高优先级） |
+| `DataScopeChanged` | dataScope 变化 | roleId, tenantId, dataScope, customOrgIds? | DataScopeResolver 快照失效；Audit |
+| `PermissionCreated` / `PermissionDeleted` | 权限项维护 | permissionId, permKey | 菜单派生校验；Audit |
+| `MenuTreeChanged` | 菜单结构调整 | tenantId, menuIds[] | 前端菜单缓存失效；Audit（A5 不影响鉴权） |
+
+---
+
+### 4. 组织上下文 Org
+
+```mermaid
+classDiagram
+  class Organization {
+    <<AggregateRoot>>
+    +orgId: OrgId
+    +tenantId: TenantId
+    +parentId: OrgId?
+    +orgName: String
+    +orgPath: OrgPath
+    +status: OrgStatus
+    +createRoot(tenantId)
+    +moveTo(newParentId)
+    +disable()
+  }
+  class OrgPath {
+    <<ValueObject 不可变>>
+    +value: "/1/5/12/"
+    +contains(other)
+    +rebase(oldParentPath, newParentPath)
+  }
+  Organization *-- OrgPath
+```
+
+| 项 | 内容 |
+|---|---|
+| 值对象 | OrgPath（物化路径，唯一索引，`LIKE '/1/5/%'` 子树查询；达梦兼容见本体 §第二部分4） |
+| 规约 | `OrgTreeCycleSpec`、`OrgDeletableSpec`(A7)、`OrgSameTenantSpec` |
+| 仓储 | `OrganizationRepository`：`findTreeByTenant` / `findSubtreeByPath` / `findById` / `save` |
+| 不变量 | `createRoot()` 为租户初始化 Saga 的第一步（P1-4）；移动节点 = 改 parentId + 重算子树 orgPath，单事务完成；PLATFORM 域根组织取 `PLATFORM_ORG` 哨兵 |
+
+**领域事件**：`OrgCreated`（含 rootOrgId）、`OrgMoved`、`OrgDisabled`、`OrgTreeChanged`（合并事实，Permission 消费重建快照 → DataScopeResolver 失效）。
+
+---
+
+### 5. 系统字典上下文 Dictionary
+
+```mermaid
+classDiagram
+  class DictionaryType {
+    <<AggregateRoot>>
+    +dictTypeId
+    +dictTypeCode: DictCode
+    +dictTypeName
+    +builtIn: boolean
+    +items: DictionaryItem[]
+    +addItem(label, value)
+    +disableItem(itemId)
+  }
+  class DictionaryItem {
+    <<Entity>>
+    +dictItemId
+    +itemLabel
+    +itemValue: ItemValue
+    +sortOrder
+    +status
+  }
+  DictionaryType *-- DictionaryItem
+```
+
+| 项 | 内容 |
+|---|---|
+| 聚合边界 | DictionaryType 为根，DictionaryItem 为聚合内实体（1:N 组合），禁止脱离类型直接操作项 |
+| 值对象 | DictCode、ItemValue |
+| 规约 | `BuiltInDictProtectSpec`(A7)、`ItemNotReferencedSpec`(A9，引用检查**统一走开放接口 ACL**，消除 V1.1 的"或"字歧义)、**`sys_member_status` 与 `sys_identity_status` 必须为两个不同 dictType**（P1-6 修复） |
+| 仓储 | `DictionaryTypeRepository`：`findByCode` / `findAllWithItems` / `save` |
+
+**领域事件**：`DictionaryTypeCreated`、`DictionaryItemAdded` / `DictionaryItemDisabled`、`DictionaryChanged` → 前端字典缓存失效、Audit。
+
+---
+
+### 6. 文件资源上下文 File
+
+```mermaid
+classDiagram
+  class FileResource {
+    <<AggregateRoot>>
+    +fileId
+    +tenantId
+    +fileName
+    +storageKey: StorageKey
+    +mimeType: MimeType
+    +fileSize: long
+    +uploadedBy: UserId
+    +markDeleted()
+  }
+  class StorageKey {
+    <<ValueObject 不可变>>
+    +bucket
+    +objectKey
+  }
+  FileResource *-- StorageKey
+```
+
+| 项 | 内容 |
+|---|---|
+| 规约 | `FileTypeWhitelistSpec`、`FileSizeLimitSpec`（配额来自 Tenant 快照） |
+| 仓储 | `FileResourceRepository`：`findById` / `findByTenantAndBiz` / `save` |
+| 不变量 | A12 只存元数据；逻辑删除 + `FileDeleted` 事件驱动异步物理清理；storageKey 含租户前缀；**平台域不得访问真实租户文件**(A15) |
+
+**领域事件**：`FileUploaded`、`FileDeleted` → 存储清理、Audit。
+
+---
+
+### 7. 审计日志上下文 Audit（append-only + A17 独占读）
+
+```mermaid
+classDiagram
+  class OperationLog {
+    <<AggregateRoot>>
+    +logId
+    +tenantId?
+    +identityId
+    +userId
+    +module
+    +operation
+    +request: SanitizedRequest
+    +resultStatus
+    +costMs
+    +occurredAt
+  }
+  class LoginLog {
+    <<AggregateRoot>>
+    +logId
+    +identityId
+    +userId
+    +tenantId
+    +activeDuty
+    +loginType
+    +resultStatus
+    +occurredAt
+  }
+  class SanitizedRequest {
+    <<ValueObject 不可变>>
+    +脱敏后 URI/参数/IP/UA
+  }
+  class AuditQueryService {
+    <<只读查询服务 A17>>
+    +query(requesterDuty, tenantScope, condition)
+  }
+  OperationLog *-- SanitizedRequest
+  AuditQueryService ..> OperationLog
+  AuditQueryService ..> LoginLog
+```
+
+| 项 | 内容 |
+|---|---|
+| 规约 | `SanitizationSpec`(A8)、`AppendOnlySpec`(A8：仓储只暴露 append)、**`AuditReadPermissionSpec`(A17：仅 AUDIT_ADMIN；平台读全平台 / 租户读本租户；SYS_ADMIN 与 SEC_ADMIN 零读权限)** |
+| 仓储 | `OperationLogRepository.append()`、`LoginLogRepository.append()`；查询走**独立的只读服务**，与写入仓储分离 |
+| 不变量 | **审计员读取日志的行为本身也入日志**（`AuditLogAccessed` 事件，防监守自盗）；消费带 eventId 幂等；登录日志同时记录 identityId + userId + activeDuty |
+
+**领域事件**：`AuditLogAccessed`（消费侧产生，自身也 append）→ 仅 Audit 内部落库，不向其他上下文广播。
+
+---
+
+### 8. 系统配置上下文 Config
+
+```mermaid
+classDiagram
+  class SystemConfig {
+    <<AggregateRoot>>
+    +configId
+    +configKey: ConfigKey
+    +configValue: TypedValue
+    +scope: ConfigScope
+    +description
+  }
+  class TypedValue {
+    <<ValueObject 不可变>>
+    +valueType: STRING/NUMBER/BOOLEAN/JSON
+    +parse()
+  }
+  SystemConfig *-- TypedValue
+```
+
+| 项 | 内容 |
+|---|---|
+| 规约 | `ConfigTypeMatchSpec`、`ConfigScopeSpec`(A10)、**`PlatformDomainConfigSpec`(A15：scope=PLATFORM 仅平台域可读写)** |
+| 仓储 | `SystemConfigRepository`：`findByScopeAndKey` / `findAllEffective(tenantId)` / `save` |
+| 不变量 | `DutySeparationMatrix` **不落在 SystemConfig 里**（避免变成可运行时修改的配置），固化为不可变值对象 |
+
+**领域事件**：`ConfigChanged` → 各上下文配置快照刷新、Audit。
+
+---
+
+## 第三部分：领域事件总清单与一致性矩阵（V2.0）
+
+| # | 事件 | 发布上下文 | 同步/异步 | 关键订阅方 | 幂等 |
+|---|---|---|---|---|---|
+| 1 | IdentityCreated（纯通知） | Auth | 异步 | Audit、欢迎流程（**不创建成员**） | 是 |
+| 2 | IdentityDisabled / PasswordChanged | Auth | 异步 | Auth 会话失效(A14)、Audit | 是 |
+| 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色、Audit | 是 |
+| 4 | UserLocked / **UserUnlocked** | Auth | 异步 | Audit、风控 | 是 |
+| 5 | LoginSucceeded / LoginFailed / TenantSwitched / **MemberDutySwitched** | Auth | 异步 | Audit、风控 | 是 |
+| 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / TenantExpired / PackageChanged | Tenant | 异步 | 全局 ACL 快照、Permission、Auth、Audit | 是 |
+| 7 | RolePermissionAssigned / RoleGranted / RoleRevoked / **DutyConflictRejected** / DataScopeChanged | Permission | 异步 | Auth(permVersion INCR)、DataScopeResolver、Audit | 是 |
+| 8 | PermissionCreated / PermissionDeleted / MenuTreeChanged | Permission | 异步 | 前端展示、Audit | 是 |
+| 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged | Org | 异步 | Permission 组织快照、前端、Audit | 是 |
+| 10 | DictionaryTypeCreated / DictionaryItemAdded / DictionaryItemDisabled / DictionaryChanged | Dictionary | 异步 | 前端字典缓存、Audit | 是 |
+| 11 | FileUploaded / FileDeleted | File | 异步 | 存储清理、Audit | 是 |
+| 12 | ConfigChanged | Config | 异步 | 各上下文快照、Audit | 是 |
+| 13 | **AuditLogAccessed** | Audit | 异步 | Audit 自身 append | 是 |
+
+**实现约定（Step 3 直接落地）**
+
+1. domain 层定义 `DomainEvent` 接口与事件类型；聚合根 `registerEvent()` 收集；application 层在事务提交后统一发布；**Outbox 表、投递器、幂等表、MQ SDK 全部在 infrastructure**。
+2. 消费端 `eventId` Redis SETNX 幂等（TTL 24h），业务处理与幂等标记同一本地事务。
+3. 分区策略见 §第一部分3（租户级用 tenantId、全局高频用 identityId、平台低频用固定 key）。
+4. **达梦/MySQL 兼容**（V2.0 补齐）：表名加 `sys_` 前缀避保留字；禁用 MySQL 专有语法；`OrgPath` 前缀匹配统一 `LIKE`；JSON 字段用 CLOB + 应用层解析；分页走 MyBatis-Plus 方言插件；字段注释与本体术语逐字对齐。
+
+---
+
+## 第四部分：Step 3 编码顺序（标准编号，按依赖）
+
+1. 公共基座：`AggregateRoot<T>`、`DomainEvent` 接口、不可变 `ValueObject`、`ID 生成器`、`Specification<T>`、`Repository<T, ID>` 接口、Outbox 接口。
+2. **auth-service domain 层**：UserIdentity 聚合（Credential、A13 唯一规约）→ User 成员聚合（A11 状态机）→ **SessionState 服务端会话聚合（A14 assertValid / A16 switchDuty）** → `DutySeparationSpec` / `SessionValiditySpec` 领域服务接口。
+3. auth-service application 层：登录（三段式解析 + 薄 token）、邀请入住（本地事务）、切换租户/履职身份三个用例编排。
+4. auth-service infrastructure 层：MyBatis-Plus 仓储、Redis 会话态与 permVersion、Permission/Org/Tenant 三个 ACL 适配器、Outbox 投递器。
+5. auth-service interfaces 层：DTO/VO 映射本体属性（passwordHash 绝不外泄，登录响应**不返回 permKeys**）、OpenAPI。
+6. 其余服务按 domain → application → infrastructure → interfaces 同节奏；`PermissionGrantSpec` 与 `DataScopeResolver` 在 permission-service domain 层实现，`OrgTreePort` 在 infrastructure 实现。
+
+---
+
+## 决策记录与剩余风险
+
+| 轮次 | 决策 | 结论 |
+|---|---|---|
+| 裁决 1/5 | 角色可见菜单 | 权限集派生（derived） |
+| 三员 1~4 | 三员管理 | 双层三员 / 分层混合互斥 / 不引入双员审批 / 审计严格独占 |
+| 裁决 3/5 | 会话鉴权真相 | 薄 token + 服务端版本化缓存（A14） |
+| 裁决 4/5 | 邀请入住 | 同步强一致（本地事务） |
+| 裁决 5/5 | Step 编号 | 回归五阶段法 + 留痕 |
+
+**剩余风险（不阻塞，持续关注）**
+
+1. 未引入双员审批：安全管理员理论上可改职责分离矩阵自我提权 → 矩阵固化为不可变值对象 + 不开放运行时修改接口 + A8/A17 追责。
+2. `permVersion` 单调性：必须 Redis INCR 原子更新，禁止时间戳/本地计数器；手动重置会触发全量重算，纳入运维手册。
+3. 会话服务端态依赖 Redis：故障时降级策略 = **拒绝写操作、放行只读**并告警。
+4. 租户停用事件消费延迟 >1s 告警；网关 A14 每次请求复核兜底。
+5. 双层三员初始化门槛（平台 3 个自然人、租户兼任需审批），审批链路本身入审计。
+6. 审计独占使系统管理员排障需走人工导出流程，写入运维手册。
