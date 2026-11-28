@@ -86,8 +86,8 @@ public void extendExpire(Instant newExpireAt, Instant now) {
 
 ## 四、四个需要留痕的判断
 
-**1. A20 编号空缺是刻意留位，不是漏号**
-V2.1 变更单已分配「单父树无环 → A20」「Tenant Saga → A21」。上一轮向用户承诺「A20 顺延」，本轮只占用 A21，因此公理序列出现 A19 → A21 的跳跃。已在 `06-本体变更单` §二、本体 A21 下方的编号说明、以及各交付说明里写死，避免下一轮被误判为遗漏。
+**1. A20 编号空缺是刻意留位（历史状态，已由 V2.3 闭合）**
+V2.1 变更单已分配「单父树无环 → A20」「Tenant Saga → A21」。上一轮向用户承诺「A20 顺延」，本轮只占用 A21，因此公理序列出现 A19 → A21 的跳跃，并在 `06-本体变更单` §二、本体 A21 下方编号说明及各交付说明里写死，避免被误判为遗漏。**该跳跃状态已由 V2.3（`07-本体变更单-V2.2至V2.3.md`）补齐 A20 后关闭，A1~A21 连续无空缺。**
 
 **2. 续期幂等改变了原有行为**
 V2.0 的 `extendExpire()` 对相同 `expireAt` 会由 `ExpirePolicy.extendTo()` 抛 `IllegalArgumentException`（要求严格晚于原值）。A21 第 3 款把「流转幂等」写成公理后，改为「相同值无操作、不发事件」；**早于当前时刻 / 早于原到期时间仍然拒绝**。测试同时钉住这三种情况，不是放松校验。
@@ -127,8 +127,8 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 255 class，�
 |---|---|---|
 | A | `dict-service` A/B 拍板（V2.1） | ✅ 已闭环 |
 | B | 待办 2：A21 + `TenantEnabled` / `TenantExpireExtended` | ✅ **本轮闭环** |
-| B | **待办 3：A20 单父树无环**（org / permission / dict 三处） | ⏳ V2.3 |
-| B | `OrgStatus` 值域、组织停用是否级联子树、快照时效 | ⏳ V2.3 |
+| B | 待办 3：A20 单父树无环 | ✅ **V2.3 已闭环**（`README-V2.3-A20单父树无环公理交付说明.md`） |
+| B | `OrgStatus` 值域、组织停用是否级联子树、快照时效 | ⏳ **V2.4** |
 | C | Step 4 前置：独立 Outbox 事件、ACL 快照时效、A16 基于 `identityId`、三员矩阵细粒度约束、Saga 补偿幂等 | ⏳ Step 4 前 |
 | D | `file-service` / `audit-service` / `config-service` 三个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |

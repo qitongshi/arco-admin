@@ -14,7 +14,8 @@ import java.util.Set;
  * Organization 聚合根（本体 §3 / 建模文档 §4）。
  *
  * 单父树 + 物化路径 OrgPath；承载 A1 租户隔离、A4-2 平台哨兵、
- * A5 单父树无环、A7 存在下级/成员禁删、A15 平台域隔离。
+ * **A20 单父树无环 / 物化路径完整性 / 节点合法性**、A7 存在下级/成员禁删、A15 平台域隔离。
+ * 【V2.3】原挂 A5 的树约束全部改挂 A20；A5 回归「菜单-权限单一来源」本义。
  *
  * 【子树移动不变量内聚】建模文档要求「移动节点 = 改 parentId + 重算子树 orgPath，单事务完成」。
  * 单聚合无法改写兄弟聚合，故由 OrgTreeService 统一编排：
@@ -43,7 +44,7 @@ public final class Organization extends AggregateRoot<OrgId> {
         this.parentId = parentId;
         this.orgName = Objects.requireNonNull(orgName, "orgName 不能为空");
         if (orgName.isBlank()) {
-            throw new DomainRuleViolation("A5", "orgName 不能为空白");
+            throw new DomainRuleViolation("A20", "orgName 不能为空白");
         }
         this.orgPath = Objects.requireNonNull(orgPath, "orgPath 不能为空");
         this.sortOrder = sortOrder;
@@ -89,12 +90,12 @@ public final class Organization extends AggregateRoot<OrgId> {
                                     String leaderUserId, Instant now) {
         assertNotDeleted();
         if (!status.isEnabled()) {
-            throw new DomainRuleViolation("A5",
+            throw new DomainRuleViolation("A20",
                     "已停用组织不得挂载新子组织: " + id().value());
         }
         Objects.requireNonNull(childId, "childId 不能为空");
         if (childId.equals(id())) {
-            throw new DomainRuleViolation("A5", "子组织 ID 不得与父组织相同");
+            throw new DomainRuleViolation("A20", "子组织 ID 不得与父组织相同");
         }
         Organization child = new Organization(childId, tenantId, id(), childName,
                 orgPath.child(childId), sortOrder, OrgStatus.ENABLED, leaderUserId, false);

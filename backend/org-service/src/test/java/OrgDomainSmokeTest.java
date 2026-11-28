@@ -13,7 +13,8 @@ import java.util.Set;
 
 /**
  * org-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
- * 覆盖 A1 / A4-2 / A5 / A7 / A15 与建模文档 §4 四条不变量。
+ * 覆盖 A1 / A4-2 / **A20（单父树无环与物化路径完整性）** / A7 / A15 与建模文档 §4 四条不变量。
+ * 【V2.3】原挂 A5 的树约束期望 axiom 全部改为 A20；A1 / A15 / A7 用例不变。
  */
 public final class OrgDomainSmokeTest {
 
@@ -78,15 +79,15 @@ public final class OrgDomainSmokeTest {
         check("含 % 的段同样转义",
                 "/A\\%B/%".equals(new OrgPath("/A%B/").subtreeLikePrefix()));
 
-        expectViolation("orgPath 必须以 / 开头结尾", "A5",
+        expectViolation("orgPath 必须以 / 开头结尾", "A20",
                 () -> new OrgPath("O1/O5/"));
-        expectViolation("orgPath 段不得为空", "A5",
+        expectViolation("orgPath 段不得为空", "A20",
                 () -> new OrgPath("/O1//O5/"));
-        expectViolation("orgPath 段不得含首尾空白", "A5",
+        expectViolation("orgPath 段不得含首尾空白", "A20",
                 () -> new OrgPath("/O1/ O5/"));
-        expectViolation("orgId 不得含斜杠", "A5",
+        expectViolation("orgId 不得含斜杠", "A20",
                 () -> new OrgId("a/b"));
-        expectViolation("rebase 前缀不匹配时拒绝", "A5",
+        expectViolation("rebase 前缀不匹配时拒绝", "A20",
                 () -> grand.rebase(new OrgPath("/X/"), newParent));
     }
 
@@ -144,12 +145,12 @@ public final class OrgDomainSmokeTest {
         Organization grand = child.createChild(new OrgId("O12"), "后端组", 2, null, NOW);
         check("孙组织路径 /O1/O5/O12/", "/O1/O5/O12/".equals(grand.orgPath().value()));
 
-        expectViolation("子组织 ID 不得等于父", "A5",
+        expectViolation("子组织 ID 不得等于父", "A20",
                 () -> root.createChild(new OrgId("O1"), "x", 0, null, NOW));
 
         Organization disabled = org("O2", "T1", null);
         disabled.disable(NOW);
-        expectViolation("已停用组织不得挂载新子组织", "A5",
+        expectViolation("已停用组织不得挂载新子组织", "A20",
                 () -> disabled.createChild(new OrgId("O3"), "x", 0, null, NOW));
     }
 
@@ -251,18 +252,18 @@ public final class OrgDomainSmokeTest {
         OrgTreeService service = new OrgTreeService();
 
         // 把 O5 移到自己的后代 O12 之下 → 成环（物化路径前缀 O(1) 判定）
-        expectViolation("移动到自身子树成环(A5)", "A5",
+        expectViolation("移动到自身子树成环(A20)", "A20",
                 () -> service.moveSubtree(o5, o12, List.of(), NOW));
-        expectViolation("移动到自身(A5)", "A5",
+        expectViolation("移动到自身(A20)", "A20",
                 () -> service.moveSubtree(o5, o5, List.of(), NOW));
-        expectViolation("newParent=null 禁止(A5)", "A5",
+        expectViolation("newParent=null 禁止(A20 唯一根)", "A20",
                 () -> service.moveSubtree(o5, null, List.of(), NOW));
 
         Organization otherTenant = org("X9", "T2", new OrgId("X1"));
         expectViolation("跨租户移动(A1)", "A1",
                 () -> service.moveSubtree(o5, otherTenant, List.of(), NOW));
 
-        expectViolation("根组织禁止移动(A5)", "A5",
+        expectViolation("根组织禁止移动(A20 唯一根)", "A20",
                 () -> service.moveSubtree(root, o9, List.of(), NOW));
 
         Organization sentinel = Organization.platformSentinel();
@@ -272,7 +273,7 @@ public final class OrgDomainSmokeTest {
 
         // 脏数据：传入的后代不属于被移动子树
         Organization stranger = org("O99", "T1", new OrgId("O1"));
-        expectViolation("子树节点不属于被移动节点(A5)", "A5",
+        expectViolation("子树节点不属于被移动节点(A20)", "A20",
                 () -> service.moveSubtree(o5, o9, List.of(stranger), NOW));
 
         // 同租户移动后防环仍成立（O9 不在 O5 子树内）

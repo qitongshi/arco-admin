@@ -10,11 +10,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 菜单单父树防环规约（建模文档 §3 不变量）。
+ * 菜单单父树防环规约（**本体 A20** / 建模文档 §3 不变量）。
  *
- * 本体待补号：建模文档把「单父树无环」列为不变量但未分配 A 编号，
- * 本实现暂归入 A5 约束族（菜单结构），同租户校验归 A1；
- * 建议本体 V2.1 补一条显式公理，代码届时只需替换 axiom 字符串。
+ * 【V2.3 公理归位】本体已补 A20，菜单自父 / 历史环 / 移动成环 3 处判定统一携带 A20；
+ * 原「暂归 A5 约束族、待 V2.1 补号」的历史注释删除。
+ *
+ * 【A20 根约束分层】菜单树允许多个顶级节点，故下式对空 newParentId 直接放行是合法行为；
+ * 组织树按 A20 要求每租户唯一根，禁止这样做（见 OrgTreeService），二者不得复用同一实现。
+ * 边界：父菜单不存在 / 跨租户仍归 A1，不改挂 A20。
  */
 public final class MenuTreeCycleSpec {
 
@@ -24,7 +27,7 @@ public final class MenuTreeCycleSpec {
             return;                       // 移到根节点，不可能成环
         }
         if (newParentId.equals(movingId.value())) {
-            throw new DomainRuleViolation("A5", "菜单不得成为自身的父节点: " + movingId);
+            throw new DomainRuleViolation("A20", "菜单不得成为自身的父节点: " + movingId);
         }
 
         Menu parent = tree.stream()
@@ -38,10 +41,10 @@ public final class MenuTreeCycleSpec {
         String cursor = parent.parentId();
         while (cursor != null && !cursor.isBlank()) {
             if (!visited.add(cursor)) {
-                throw new DomainRuleViolation("A5", "菜单树存在历史环，数据损坏: " + cursor);
+                throw new DomainRuleViolation("A20", "菜单树存在历史环，数据损坏: " + cursor);
             }
             if (cursor.equals(movingId.value())) {
-                throw new DomainRuleViolation("A5",
+                throw new DomainRuleViolation("A20",
                         "移动后菜单树成环: " + movingId + " -> " + newParentId);
             }
             final String current = cursor;

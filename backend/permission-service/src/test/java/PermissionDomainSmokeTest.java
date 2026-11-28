@@ -13,7 +13,8 @@ import java.util.*;
 
 /**
  * permission-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
- * 覆盖 A1 / A3 / A4-1 / A4-2 / A5 / A6 / A7 / A15 / A16 / A17。
+ * 覆盖 A1 / A3 / A4-1 / A4-2 / A5 / A6 / A7 / A15 / A16 / A17 / **A20**。
+ * 【V2.3】菜单防环期望 axiom 由 A5 改挂 A20；菜单派生与「被菜单绑定禁删」仍是 A5 本义，保持不变。
  */
 public final class PermissionDomainSmokeTest {
 
@@ -128,12 +129,15 @@ public final class PermissionDomainSmokeTest {
                 derivation.deriveVisibleMenus(Set.of(), tree).contains(leafPublic));
 
         MenuTreeCycleSpec cycleSpec = new MenuTreeCycleSpec();
-        expectViolation("A5 菜单不能成为自身父节点", "A5",
+        expectViolation("A20 菜单不能成为自身父节点", "A20",
                 () -> leafProtected.moveTo("M3", tree, cycleSpec));
-        expectViolation("A5 菜单移动后成环被拒", "A5",
+        expectViolation("A20 菜单移动后成环被拒", "A20",
                 () -> root.moveTo("M3", tree, cycleSpec));
         expectViolation("A1 父菜单必须是同租户", "A1",
                 () -> leafPublic.moveTo("M-FOREIGN", tree, cycleSpec));
+        // A20 根约束分层：菜单树允许多个顶级节点（组织树按 A20 要求每租户唯一根）
+        check("A20 菜单树允许多个顶级节点（与组织树唯一根不同）",
+                safe(() -> leafPublic.moveTo(null, tree, cycleSpec)));
 
         // ---------- A5 权限删除引用检查 ----------
         Permission perm = Permission.register(new PermissionId("P1"),

@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.2 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.3 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.2》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（公理 A1~A21）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.3》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（**公理 A1~A21，V2.3 补齐 A20 后序列连续**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -17,6 +17,12 @@
 > 两个独立事件；§2 规约与不变量挂 **A21**（Saga 完整性 + 生命周期事件完备性，取代伪编号 `SAGA-INIT`）；
 > 上下文映射「租户 ACL 快照唯一通道 = 事件」，取消主动拉取补偿口径；事件总表第 6 组与聚合图同步。
 > 变更依据见 `06-本体变更单-V2.1至V2.2.md`。
+>
+> V2.2 → V2.3 同步内容（**A20 树形结构单父无环公理**）：§3 Menu 与 §4 Org 的「单父树无环 / 物化路径完整性 /
+> 子树 rebase 原子性」统一挂 **A20**；`MenuTreeCycleSpec(A20)` / `OrgTreeCycleSpec(A20)` 显式列入规约；
+> **根约束分层写死**——组织树每租户唯一根、菜单树允许多个顶级节点；A5 回归「菜单-权限单一来源」本义，
+> A1/A15/A7/A6 边界不变。**不新增聚合、实体、事件、枚举**。
+> 变更依据见 `07-本体变更单-V2.2至V2.3.md`。
 
 ---
 
@@ -393,7 +399,7 @@ classDiagram
 |---|---|---|---|---|
 | Role | Role | DataScopeRule | RoleKey、PermKey、DataScopeType、**AdminDutyType**、**DutyScope**、**DutySeparationMatrix** | builtIn（含三员角色）禁删/改 key(A7)；`adminDutyType ⟺ dutyScope` 成对出现；CUSTOM 必须有 rule(A6)；**`permissionIds` 在聚合内维护**（P2-5 修复，避免退回贫血模型 + 关联表 CRUD） |
 | Permission | Permission | 无 | PermKey、PermType | permKey 全局唯一、格式校验；与 Menu 分离 |
-| Menu | Menu | 无 | RoutePath、ComponentPath | 单父树无环；**角色可见菜单为 derived**，不存储 Role↔Menu 关系；`permKey 为空 ∧ visible=true → 全员可见` |
+| Menu | Menu | 无 | RoutePath、ComponentPath | **单父树无环（A20，`parentId=null` 即顶级，允许多个顶级节点）**；**角色可见菜单为 derived（A5）**，不存储 Role↔Menu 关系；`permKey 为空 ∧ visible=true → 全员可见` |
 
 #### 领域服务与规约（V2.0 关键修订）
 
@@ -402,7 +408,7 @@ classDiagram
   - **`SELF = 仅本人（userId 维度）`**；`DEPT` = 主属组织；`DEPT_AND_CHILD` 经 `OrgTreePort`(infrastructure ACL) 按 OrgPath 前缀展开；`CUSTOM` 取 rule.customOrgIds；
   - **无任何规则时按最小权限（仅本人）处理**，禁止收窄到"主属组织"（那是 DEPT 语义，会越权）；
   - 所有数据权限判定必须调用本服务；将来支持用户级覆盖只改此类内部。
-- `DataScopeRuleConsistencySpec`、`BuiltInRoleProtectSpec`、`MenuDerivationSpec`(A5 派生规则)、`DutySeparationSpec`(A16)。
+- `DataScopeRuleConsistencySpec`、`BuiltInRoleProtectSpec`、`MenuDerivationSpec`(A5 派生规则)、`DutySeparationSpec`(A16)、**`MenuTreeCycleSpec`(A20 菜单单父树防环；跨租户父菜单仍归 A1)**。
 - 仓储：`RoleRepository`（`findByRoleKey` / `findByTenant` / `findByDutyScope`）、`PermissionRepository`、`MenuRepository`（`findTreeByTenant`）。
 
 **领域事件**
@@ -415,7 +421,7 @@ classDiagram
 | `DutyConflictRejected`【V2.0 新增】 | A16 互斥校验拒绝 | userId, tenantId, dutyScope, conflictDuties[] | Audit（安全事件，高优先级） |
 | `DataScopeChanged` | dataScope 变化 | roleId, tenantId, dataScope, customOrgIds? | DataScopeResolver 快照失效；Audit |
 | `PermissionCreated` / `PermissionDeleted` | 权限项维护 | permissionId, permKey | 菜单派生校验；Audit |
-| `MenuTreeChanged` | 菜单结构调整 | tenantId, menuIds[] | 前端菜单缓存失效；Audit（A5 不影响鉴权） |
+| `MenuTreeChanged` | 菜单结构调整 | tenantId, menuIds[] | 前端菜单缓存失效；Audit（**结构约束归 A20**；结构调整不改变 A3/A5 鉴权口径） |
 
 ---
 
@@ -447,9 +453,9 @@ classDiagram
 | 项 | 内容 |
 |---|---|
 | 值对象 | OrgPath（物化路径，唯一索引，`LIKE '/1/5/%'` 子树查询；达梦兼容见本体 §第二部分4） |
-| 规约 | `OrgTreeCycleSpec`、`OrgDeletableSpec`(A7)、`OrgSameTenantSpec` |
-| 仓储 | `OrganizationRepository`：`findTreeByTenant` / `findSubtreeByPath` / `findById` / `save` |
-| 不变量 | `createRoot()` 为租户初始化 Saga 的第一步（P1-4）；移动节点 = 改 parentId + 重算子树 orgPath，单事务完成；PLATFORM 域根组织取 `PLATFORM_ORG` 哨兵 |
+| 规约 | **`OrgTreeCycleSpec`(A20 单父树防环 / 唯一根)**、`OrgDeletableSpec`(A7)、`OrgSameTenantSpec`(A1 同租户) |
+| 仓储 | `OrganizationRepository`：`findTreeByTenant` / `findSubtreeByPath` / `findById` / `save`（**子树查询 `LIKE ? ESCAPE '\'`，A20 路径完整性**） |
+| 不变量 | **A20**：单父、无环、每租户唯一根、禁止 `newParent=null` 成为新根、根组织不得移动、`OrgPath` 段合法且 `rebase()` 前缀一致；`createRoot()` 为租户初始化 Saga 的第一步（P1-4）；移动节点 = 改 parentId + 重算子树 orgPath，单事务完成；PLATFORM 域根组织取 `PLATFORM_ORG` 哨兵 |
 
 **领域事件**：`OrgCreated`（含 rootOrgId）、`OrgMoved`、`OrgDisabled`、`OrgTreeChanged`（合并事实，Permission 消费重建快照 → DataScopeResolver 失效）。
 

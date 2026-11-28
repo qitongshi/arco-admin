@@ -63,7 +63,7 @@ public final class Menu extends AggregateRoot<MenuId> {
         return menu;
     }
 
-    /** A5 / A1：移动父节点前校验单父树无环与同租户 */
+    /** A20 / A1：移动父节点前校验单父树无环（A20）与同租户（A1） */
     public void moveTo(String newParentId, List<Menu> tree, MenuTreeCycleSpec cycleSpec) {
         cycleSpec.assertNoCycle(tree, id(), newParentId, tenantId);
         this.parentId = newParentId;
@@ -71,7 +71,7 @@ public final class Menu extends AggregateRoot<MenuId> {
                 tenantId.value(), Set.of(id().value()), Instant.now()));
     }
 
-    /** A5：permKey 仅展示绑定；绑定/解绑不改变鉴权口径 */
+    /** A5 本义（V2.3 保留）：permKey 仅展示绑定；绑定/解绑不改变鉴权口径 */
     public void bindPermKey(PermKey key) {
         this.permKey = key;
         registerEvent(new PermissionEvents.MenuTreeChanged(

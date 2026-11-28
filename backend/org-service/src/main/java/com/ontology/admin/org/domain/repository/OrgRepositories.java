@@ -11,7 +11,7 @@ import java.util.Optional;
 /**
  * Organization 仓储契约（建模文档 §4：findTreeByTenant / findSubtreeByPath / findById / save）。
  *
- * 【达梦兼容 / Step 4 硬要求】findSubtreeByPath 入参是
+ * 【A20 物化路径完整性 / 达梦兼容 / Step 4 硬要求】findSubtreeByPath 入参是
  * {@link com.ontology.admin.org.domain.model.shared.OrgPath#subtreeLikePrefix()} 产出的
  * '/1/5/%'（哨兵为 '/PLATFORM\_ORG/%'），实现层必须生成
  * {@code LIKE ? ESCAPE '\'}，不得使用 MySQL 专有路径函数，也不能省略 ESCAPE

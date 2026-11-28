@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * OrgPath —— 物化路径值对象（本体 §3 / 建模文档 §4，达梦兼容见本体第二部分4）。
+ * OrgPath —— 物化路径值对象（本体 §3 / **A20 物化路径完整性** / 建模文档 §4，达梦兼容见本体第二部分4）。
+ *
+ * 【公理归属 V2.3】路径格式、段合法性、rebase 前缀一致性、子树 LIKE 转义均属 A20；
+ * A20 不覆盖跨租户（A1）、平台域（A15）、禁删（A7）与数据权限展开（A6）。
  *
  * 格式 {@code /1/5/12/}：以 '/' 开头、以 '/' 结尾，段间用 '/' 分隔，段 = orgId。
  * 【不可变】所有变更返回新实例；禁止 setter。
@@ -26,7 +29,7 @@ public final class OrgPath implements ValueObject {
     public OrgPath(String value) {
         Objects.requireNonNull(value, "orgPath 不能为空");
         if (value.length() < 3 || value.charAt(0) != '/' || value.charAt(value.length() - 1) != '/') {
-            throw new DomainRuleViolation("A5",
+            throw new DomainRuleViolation("A20",
                     "orgPath 必须以 '/' 开头且以 '/' 结尾: " + value);
         }
         // 逐段校验：段非空、不含首尾空白、不含 '/'
@@ -36,7 +39,7 @@ public final class OrgPath implements ValueObject {
         String inner = value.substring(1, value.length() - 1);
         for (String seg : inner.split("/", -1)) {
             if (seg.isEmpty() || seg.isBlank() || seg.trim().length() != seg.length()) {
-                throw new DomainRuleViolation("A5",
+                throw new DomainRuleViolation("A20",
                         "orgPath 段非法（空/空白/首尾空白）: " + value);
             }
         }
@@ -109,7 +112,7 @@ public final class OrgPath implements ValueObject {
         Objects.requireNonNull(oldParentPath, "oldParentPath 不能为空");
         Objects.requireNonNull(newParentPath, "newParentPath 不能为空");
         if (!value.startsWith(oldParentPath.value)) {
-            throw new DomainRuleViolation("A5",
+            throw new DomainRuleViolation("A20",
                     "orgPath 不以给定旧父路径为前缀，无法 rebase: " + value
                             + " oldParent=" + oldParentPath.value);
         }

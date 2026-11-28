@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.2.0-SNAPSHOT</version>
+    <version>2.3.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>org-service</artifactId>
@@ -14,6 +14,7 @@
   <description>
     本阶段只交付 domain 层：Organization 聚合、OrgPath 物化路径值对象、
     OrgTreeService 子树重算领域服务、3 个规约、4 类领域事件与仓储契约。
+    A20 单父树无环 / 物化路径完整性（本体 V2.3）；A1 同租户、A7 禁删、A15 平台域保持独立。
     只依赖 common-domain，零框架依赖、零跨上下文依赖（ACL 用字符串协议对接）。
   </description>
 

@@ -129,7 +129,7 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 255 class，�
 
 | 序 | 项 | 关键点 |
 |---|---|---|
-| 1 | **待办 3：A20 单父树无环** | org / permission / dict 三处代码暂归 A5，需补显式公理并统一 axiom；A20 为 V2.1 预留号，本轮 V2.2 刻意未占用 |
+| 1 | ✅ **待办 3：A20 单父树无环已由 V2.3 闭环** | `../07-本体变更单-V2.2至V2.3.md`；org / permission axiom 统一改挂 A20，A1/A15/A7/A5 本义保留；编号序列 A1~A21 连续 |
 | 2 | 待办 B 组其余 | `OrgStatus` 值域明确、组织停用是否级联子树（`hasMembers` 快照时效） |
 | 3 | 待办 C 组（Step 4 前置） | `TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、A16 基于 `identityId`、Saga 补偿幂等 |
 | 4 | 待办 D 组 | `file-service` / `audit-service` / `config-service` 三个服务 domain |

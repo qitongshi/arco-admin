@@ -109,10 +109,10 @@ P1-6 的原始问题是术语残留 `sys_user_status`，V2.0 已改为 `sys_memb
 2. ✅ `DictChangeType.ITEM_ADDED` 复用错配 → 拆出 `ITEM_UPDATED`；另修 `rename()` 发 `TYPE_CREATED` 的同类错配 → `TYPE_UPDATED`（本轮核查新发现）。
 3. ✅ `assertValueDomainImmutable()` 的公理依据不完整（V2.0 挂 A11）→ 新增 **A18** 并改挂。
 
-仍未闭环（转入待办 B 组，V2.2 处理，本轮未擅自改动）：
+闭环进展（本轮未擅自改动的部分仍顺延）：
 - ✅ **「Saga 不变量」与 `enable()` / `extendExpire()` 事件缺口已由本体 V2.2 闭环**（A21 + `TenantEnabled` / `TenantExpireExtended`），见 `README-V2.2-租户生命周期事件完备性交付说明.md`。
-- 「单父树无环」仍无公理编号（暂归 A5，**预留 A20**，待办 3 处理）；Step 4 落地 ACL 快照前仍需补齐。
-- `OrgStatus` 值域、`OrgReferencePort.hasMembers` 快照时效、停用是否级联子树。
+- ✅ **「单父树无环」已由本体 V2.3 补 A20 闭环**（`../07-本体变更单-V2.2至V2.3.md`）。字典上下文本身无树结构，此处只是当时的交叉引用，本模块代码不受影响。
+- ⏳ `OrgStatus` 值域、`OrgReferencePort.hasMembers` 快照时效、停用是否级联子树 → **V2.4**。
 
 ---
 
