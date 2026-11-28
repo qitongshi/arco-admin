@@ -74,7 +74,7 @@
 
 ## 五、发现的问题与待办（建议本体 V2.1 / Step 4 处理）
 
-1. **本体待补号**：建模文档把「菜单/组织单父树无环」列为不变量，但 A1~A17 中无对应公理。代码暂归 `A5`（菜单结构）与 `A1`（同租户），`MenuTreeCycleSpec` 已注明；建议 V2.1 补一条显式公理，届时只改 axiom 字符串。
+1. **本体待补号**：建模文档把「菜单/组织单父树无环」列为不变量，但 A1~A17 中无对应公理。代码暂归 `A5`（菜单结构）与 `A1`（同租户），`MenuTreeCycleSpec` 已注明；编号已预留 **A20**（V2.1 变更单分配，V2.2 刻意未占用），待办 3 补齐后只改 axiom 字符串。
 2. **A16 精确判定应基于 `identityId`**：建模文档 `RoleGranted` / `DutyConflictRejected` 的 payload 用 `userId`。本轮按文档口径实现；Step 4 ACL 可补 `identityIdOf(userId)` 收紧为自然人维度。
 3. **`DutyConflictRejected` 不能挂在被回滚的聚合上**：A16 拒绝时授权事务会回滚，聚合上注册的事件随 Outbox 一起回滚，安全事件将丢失。本轮由 `PermissionEvents` 定义事件契约，**由 application 捕获 A16 异常后经独立 Outbox 发布**（已在事件注释中标明）。
 4. **三员职责矩阵的细粒度约束**：§6 中「SYS_ADMIN 禁止授权」「SEC_ADMIN 禁止建账号」等，本轮只落地有明确裁决的 A17 审计独占；其余建议 Step 4 用策略配置实现，避免在本体未定义 permKey 命名时硬编码。

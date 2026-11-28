@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.1 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.2 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.1》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（公理 A1~A19）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.2》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（公理 A1~A21）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -12,6 +12,11 @@
 > `DictionaryItemEnabled` 事件、A18 值域固化 / A19 状态回流、`DictItemStatus` 值域明确、
 > `DictChangeType` 补 `ITEM_ENABLED` / `ITEM_UPDATED` / `TYPE_UPDATED`。
 > 变更依据见 `05-本体变更单-V2.0至V2.1.md`。
+>
+> V2.1 → V2.2 同步内容（租户生命周期事件完备性）：新增 `TenantEnabled` / `TenantExpireExtended`
+> 两个独立事件；§2 规约与不变量挂 **A21**（Saga 完整性 + 生命周期事件完备性，取代伪编号 `SAGA-INIT`）；
+> 上下文映射「租户 ACL 快照唯一通道 = 事件」，取消主动拉取补偿口径；事件总表第 6 组与聚合图同步。
+> 变更依据见 `06-本体变更单-V2.1至V2.2.md`。
 
 ---
 
@@ -29,7 +34,7 @@ flowchart LR
     MEM -->|LoginSucceeded / LoginFailed / UserLocked / UserUnlocked| AUDIT
   end
   subgraph Tenant[租户上下文]
-    T[Tenant 聚合] -->|TenantCreated / Disabled / Expired / TenantInitFailed| ALL[各上下文 ACL 快照]
+    T[Tenant 聚合] -->|TenantCreated / Disabled / Enabled / Expired / ExpireExtended / TenantInitFailed| ALL[各上下文 ACL 快照]
     T -->|TenantCreated| PERM
   end
   subgraph Org[组织上下文]
@@ -65,7 +70,7 @@ flowchart LR
 | 单个聚合内部状态变更 | **强一致**，一个本地事务 | 聚合根方法内校验规约 + 仓储保存 |
 | **同一上下文内跨聚合**（创建 UserIdentity → 首次入住创建 User） | **同步强一致，同库本地事务**（裁决 4/5） | 邀请用例在一个事务内建完双聚合；`IdentityCreated` **降级为纯通知**，不承担创建成员职责 |
 | 跨上下文（Tenant 创建 → 根组织 + 3 个租户级三员角色 + 履职身份） | **Saga 补偿**，唯一允许用 Seata 的场景 | 全部成功才发 `TenantCreated`；失败发 `TenantInitFailed` 并补偿回滚 |
-| 跨上下文的读（登录取权限、数据权限取组织树、租户状态） | **ACL + 本地快照 + 缓存** | Feign + Redis；租户停用/到期事件高优先级通道；网关每次请求复核 A14 |
+| 跨上下文的读（登录取权限、数据权限取组织树、租户状态） | **ACL + 本地快照 + 缓存** | Feign + Redis；租户启停 / 到期 / 续期事件高优先级通道（**A21：快照唯一重建通道，禁止主动拉取**）；网关每次请求复核 A14 |
 | 审计 | **事件订阅，异步 append-only** | 订阅各上下文事件 + 接口切面双保险；查询侧单独只读服务并实施 A17 |
 
 > **取舍理由（防止被误读为违反 DDD）**：同库同上下文的两个聚合用本地事务不是反模式；领域事件的解耦价值在**跨上下文**，而非把同一库里的两张表拆成异步。此取舍已写进本体风险说明。
@@ -302,9 +307,9 @@ classDiagram
 |---|---|
 | 聚合根 | Tenant；Package 为**外部配置引用**（不独立成聚合，属性已补齐），`changePackage()` 为 `PackageChanged` 的事件来源（P1-5 修复） |
 | 值对象 | TenantCode、ExpirePolicy、PackageId、PlatformSentinel |
-| 规约 | `TenantCodeUniqueSpec`、`TenantAvailableSpec`、`TenantDisableSpec`、`PlatformDomainFilterSpec`(A15) |
+| 规约 | `TenantCodeUniqueSpec`、`TenantAvailableSpec`、`TenantDisableSpec`、`PlatformDomainFilterSpec`(A15)、**`TenantInitializationSpec`(A21，取代伪编号 `SAGA-INIT`)** |
 | 仓储 | `TenantRepository`：`findByCode` / `findById` / `save` |
-| 不变量 | tenantCode 全局唯一，`PLATFORM` 为系统保留；**租户初始化 Saga：创建 Tenant → 根组织 → 3 个租户级三员角色 → 3 个履职身份**（P1-4 修复，根组织保证 orgId 必填）；全部成功才发 `TenantCreated` |
+| 不变量 | tenantCode 全局唯一，`PLATFORM` 为系统保留；**租户初始化 Saga：创建 Tenant → 根组织 → 3 个租户级三员角色 → 3 个履职身份**（P1-4 修复，根组织保证 orgId 必填）；全部成功才发 `TenantCreated`，未完成/失败不得启用（**A21 Saga 完整性**）；`status` / `expireAt` 任何变化必须发对应事件供下游按 `eventType` 重建 ACL 快照，**禁止主动拉取补偿**（**A21 事件完备性**）；流转幂等，平台域按 A15 豁免 |
 
 **领域事件**
 
@@ -312,9 +317,13 @@ classDiagram
 |---|---|---|---|
 | `TenantCreated` | Saga 全部成功 | tenantId, tenantCode, packageId, rootOrgId, dutyRoleIds[3] | 各上下文 ACL 快照；Permission；Audit |
 | `TenantInitFailed`【V2.0 补】 | Saga 任一步失败 | tenantId, failedStep, reason | 补偿回滚；Audit；告警 |
-| `TenantDisabled` | 停用 | tenantId | 各快照；Auth 会话失效(A14)；Audit |
-| `TenantExpired` | 到期定时任务 | tenantId, expireAt | 同上；Auth 拒绝登录 |
+| `TenantDisabled` | 停用（幂等） | tenantId | 各快照；Auth 会话失效(A14)；Audit |
+| **`TenantEnabled`**【V2.2 补】 | `enable()`：`DISABLED → ENABLED`（幂等） | tenantId | 各快照重建可用态；Auth(A2 放行登录)；Audit |
+| `TenantExpired` | 到期定时任务（只发一次） | tenantId, expireAt | 同上；Auth 拒绝登录 |
+| **`TenantExpireExtended`**【V2.2 补】 | `extendExpire(newExpireAt)`（幂等） | tenantId, oldExpireAt, newExpireAt | 各快照重建有效期；Auth(A2/A14)；Audit |
 | `PackageChanged` | `changePackage()` | tenantId, old/newPackageId | 配额重载；Audit |
+
+> `oldExpireAt = ""` 表示原为永不过期（`ExpirePolicy.never()`）；domain 层 `payload()` 用 `Map.of` 构造不接受 null，空值统一以空串表达，infrastructure 反序列化还原为 null。A21：这 4 个状态/有效期事件是租户 ACL 快照的**唯一**重建通道。
 
 ---
 
@@ -608,7 +617,7 @@ classDiagram
 | 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色、Audit | 是 |
 | 4 | UserLocked / **UserUnlocked** | Auth | 异步 | Audit、风控 | 是 |
 | 5 | LoginSucceeded / LoginFailed / TenantSwitched / **MemberDutySwitched** | Auth | 异步 | Audit、风控 | 是 |
-| 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / TenantExpired / PackageChanged | Tenant | 异步 | 全局 ACL 快照、Permission、Auth、Audit | 是 |
+| 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / **TenantEnabled** / TenantExpired / **TenantExpireExtended** / PackageChanged | Tenant | 异步 | 全局 ACL 快照、Permission、Auth、Audit | 是 |
 | 7 | RolePermissionAssigned / RoleGranted / RoleRevoked / **DutyConflictRejected** / DataScopeChanged | Permission | 异步 | Auth(permVersion INCR)、DataScopeResolver、Audit | 是 |
 | 8 | PermissionCreated / PermissionDeleted / MenuTreeChanged | Permission | 异步 | 前端展示、Audit | 是 |
 | 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged | Org | 异步 | Permission 组织快照、前端、Audit | 是 |
@@ -652,6 +661,6 @@ classDiagram
 1. 未引入双员审批：安全管理员理论上可改职责分离矩阵自我提权 → 矩阵固化为不可变值对象 + 不开放运行时修改接口 + A8/A17 追责。
 2. `permVersion` 单调性：必须 Redis INCR 原子更新，禁止时间戳/本地计数器；手动重置会触发全量重算，纳入运维手册。
 3. 会话服务端态依赖 Redis：故障时降级策略 = **拒绝写操作、放行只读**并告警。
-4. 租户停用事件消费延迟 >1s 告警；网关 A14 每次请求复核兜底。
+4. 租户生命周期事件（启停 / 到期 / 续期）消费延迟 >1s 告警；网关 A14 每次请求复核兜底。
 5. 双层三员初始化门槛（平台 3 个自然人、租户兼任需审批），审批链路本身入审计。
 6. 审计独占使系统管理员排障需走人工导出流程，写入运维手册。

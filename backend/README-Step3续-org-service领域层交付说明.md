@@ -94,11 +94,11 @@ if (moving.orgPath().contains(newParent.orgPath())) → 成环
 
 ## 五、待办与本体 V2.1 建议（未擅自改动）
 
-1. **「单父树无环」仍无公理编号**：建模文档 §3 / §4 都把它列为不变量，但 A1~A17 无对应条目。代码暂归 **A5**（结构约束族），与 `MenuTreeCycleSpec` 一致。建议 V2.1 补一条显式公理（如 A18），届时只替换 axiom 字符串。
+1. **「单父树无环」仍无公理编号**：建模文档 §3 / §4 都把它列为不变量，但本体无对应条目。代码暂归 **A5**（结构约束族），与 `MenuTreeCycleSpec` 一致。编号已预留 **A20**（V2.1 变更单分配，V2.2 刻意未占用），为待办 3，补齐后只替换 axiom 字符串。
 2. **`OrgStatus` 值域本体未明确**：本体只写 `status: enum`。代码按 A7「只允许停用」取 `ENABLED / DISABLED` 两态，未新增 `DELETED` 态（删除用 `deleted` 布尔标记，聚合随即不再加载）。
 3. **`OrgReferencePort.hasMembers` 的快照时效**：成员变动到组织删除校验之间存在窗口，Step 4 需明确 ACL 快照刷新策略（沿用 `TenantStatusPort` 的高优先级事件通道，还是删除前实时 Feign 复核）。
 4. **停用是否级联子树**：本体 A7 只说「只允许停用」，未定义停用父组织后子组织状态。本轮 `disable()` **不级联**，仅禁止在已停用组织下新建子组织（避免复活活跃分支）。若业务要求级联，需在领域服务补编排。
-5. 上一轮遗留的 tenant 事件缺口（`enable()` / `extendExpire()` 无对应事件）与 Saga 不变量无编号，**仍未解决**，Step 4 落地 ACL 快照前必须先补。
+5. ✅ 上一轮遗留的 tenant 事件缺口（`enable()` / `extendExpire()` 无对应事件）与 Saga 不变量无编号，**已由本体 V2.2 闭环**（A21 + `TenantEnabled` / `TenantExpireExtended`），见 `README-V2.2-租户生命周期事件完备性交付说明.md`。
 
 ---
 

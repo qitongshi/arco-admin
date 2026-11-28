@@ -9,6 +9,7 @@ import java.util.Set;
 /**
  * DutyRoleIds —— Saga 产出的 3 个租户级三员角色 ID（建模文档 TenantCreated payload）。
  * 不变量：恰好 3 个、互不重复、非空白。平台/租户各一套三员角色（本体 A4-1）。
+ * 校验失败按 **A21**（Saga 完整性）拒绝，不再使用无编号的伪公理。
  */
 public final class DutyRoleIds implements ValueObject {
 
@@ -20,12 +21,12 @@ public final class DutyRoleIds implements ValueObject {
         Objects.requireNonNull(values, "dutyRoleIds 不能为空");
         Set<String> normalized = Set.copyOf(values);
         if (normalized.size() != REQUIRED) {
-            throw new DomainRuleViolation("SAGA-INIT",
+            throw new DomainRuleViolation("A21",
                     "租户初始化必须产出恰好 " + REQUIRED + " 个三员角色 ID，实际: "
                             + normalized.size());
         }
         if (normalized.stream().anyMatch(String::isBlank)) {
-            throw new DomainRuleViolation("SAGA-INIT", "三员角色 ID 不得为空白");
+            throw new DomainRuleViolation("A21", "三员角色 ID 不得为空白");
         }
         this.values = normalized;
     }

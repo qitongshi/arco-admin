@@ -103,13 +103,14 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 253 class，�
 | 组 | 内容 | 状态 |
 |---|---|---|
 | A | `dict-service` A/B 拍板 | ✅ **本轮闭环（B + X）** |
-| B | A20 单父树无环、A21 Saga 不变量、`TenantEnabled` / `TenantExpireExtended` 事件、`OrgStatus` 值域、停用级联、`Organization` 相关 | ⏳ V2.2 |
+| B | **A21 Saga 不变量 + `TenantEnabled` / `TenantExpireExtended` 已由 V2.2 闭环**（见 `README-V2.2-租户生命周期事件完备性交付说明.md`）；剩余 A20 单父树无环、`OrgStatus` 值域、停用级联、`Organization` 相关 | ⏳ V2.3 |
 | C | Step 4 前置依赖：独立 Outbox 事件、ACL 快照时效、A16 基于 `identityId`、三员矩阵细粒度约束、Saga 补偿幂等 | ⏳ Step 4 前 |
 | D | `file-service` / `audit-service` / `config-service` 三个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
 
 > 编号分配：A18 / A19 由本轮占用；「单父树无环」顺延 **A20**，`Tenant` Saga 不变量顺延 **A21**。
+> **V2.2 更新**：A21 已由 `06-本体变更单-V2.1至V2.2.md` 占用（含两个 tenant 事件），A20 仍为预留号、由待办 3 补齐；编号跳跃是刻意留位。
 
 ---
 

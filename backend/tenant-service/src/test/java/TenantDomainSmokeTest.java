@@ -7,7 +7,8 @@ import com.ontology.admin.tenant.domain.service.*;
 import java.time.Instant;
 import java.util.*;
 
-/** tenant-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。 */
+/** tenant-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
+ *  本体 V2.2：A21 Saga 完整性 + 生命周期事件完备性（TenantEnabled / TenantExpireExtended）。 */
 public final class TenantDomainSmokeTest {
 
     private static int passed = 0;
@@ -54,7 +55,7 @@ public final class TenantDomainSmokeTest {
         check("初始进度已完成 TENANT 步骤",
                 tenant.initProgress().isAcknowledged(TenantInitStep.TENANT)
                         && !tenant.initProgress().isComplete());
-        expectViolation("SAGA-INIT 禁止绕过 Saga 直接 enable", "SAGA-INIT",
+        expectViolation("A21 禁止绕过 Saga 直接 enable", "A21",
                 () -> tenant.enable(NOW));
 
         tenant.acknowledgeRootOrg("ORG-ROOT", NOW);
@@ -84,13 +85,13 @@ public final class TenantDomainSmokeTest {
                 && created.aggregateType().equals("Tenant"));
         check("TenantInitializationSpec 判定完成",
                 new TenantInitializationSpec().isComplete(tenant));
-        expectViolation("SAGA-INIT 初始化完成后不得继续 ACK", "SAGA-INIT",
+        expectViolation("A21 初始化完成后不得继续 ACK", "A21",
                 () -> tenant.acknowledgeRootOrg("ORG-2", NOW));
 
-        expectViolation("SAGA-INIT 三员角色不足 3 个被拒", "SAGA-INIT",
+        expectViolation("A21 三员角色不足 3 个被拒", "A21",
                 () -> newTenant("T-2", "beta", ExpirePolicy.never(), uniqueSpec)
                         .acknowledgeDutyRoles(Set.of("R1", "R2"), NOW));
-        expectViolation("SAGA-INIT 履职身份不足 3 个被拒", "SAGA-INIT",
+        expectViolation("A21 履职身份不足 3 个被拒", "A21",
                 () -> newTenant("T-3", "gamma", ExpirePolicy.never(), uniqueSpec)
                         .acknowledgeDutyAssignments(Set.of("D-1"), NOW));
 
@@ -101,7 +102,7 @@ public final class TenantDomainSmokeTest {
                 .anyMatch(e -> e instanceof TenantEvents.TenantInitFailed));
         check("failInit 后 status 保持 DISABLED 且不可用",
                 failed.status() == TenantStatus.DISABLED && !failed.isAvailable(NOW));
-        expectViolation("SAGA-INIT 初始化失败后不得继续 ACK", "SAGA-INIT",
+        expectViolation("A21 初始化失败后不得继续 ACK", "A21",
                 () -> failed.acknowledgeDutyRoles(Set.of("R1", "R2", "R3"), NOW));
         TenantEvents.TenantInitFailed failEvent = (TenantEvents.TenantInitFailed)
                 failed.peekDomainEvents().stream()
@@ -132,6 +133,32 @@ public final class TenantDomainSmokeTest {
         machine.enable(NOW);
         check("已初始化租户可重新启用", machine.status() == TenantStatus.ENABLED
                 && machine.isAvailable(NOW));
+
+        // ---------- A21 事件完备性：启用 ----------
+        TenantEvents.TenantEnabled enabled = (TenantEvents.TenantEnabled)
+                machine.peekDomainEvents().stream()
+                        .filter(e -> e instanceof TenantEvents.TenantEnabled)
+                        .findFirst().orElseThrow();
+        check("A21 重新启用发 TenantEnabled",
+                "TenantEnabled".equals(enabled.eventType())
+                        && "Tenant".equals(enabled.aggregateType())
+                        && "T-10".equals(enabled.aggregateId()));
+        check("TenantEnabled 载荷为 tenantId",
+                "T-10".equals(enabled.payload().get("tenantId"))
+                        && enabled.payload().size() == 1);
+        check("TenantEnabled 租户级 tenantId 有值、操作人身份留空",
+                "T-10".equals(enabled.tenantId())
+                        && enabled.identityId().isEmpty()
+                        && enabled.dutyScope().isEmpty());
+        long enabledCount = machine.peekDomainEvents().stream()
+                .filter(e -> e instanceof TenantEvents.TenantEnabled).count();
+        machine.enable(NOW);
+        check("A21 重复启用幂等，不重复发事件", machine.peekDomainEvents().stream()
+                .filter(e -> e instanceof TenantEvents.TenantEnabled).count() == enabledCount);
+        check("停用 / 启用事件成对可区分",
+                machine.peekDomainEvents().stream()
+                        .anyMatch(e -> e instanceof TenantEvents.TenantDisabled));
+
         check("A2 停用期间 TenantAvailableSpec 拒绝",
                 !new TenantAvailableSpec(NOW).isSatisfiedBy(
                         disabledTenant("T-11", "theta", uniqueSpec)));
@@ -168,6 +195,42 @@ public final class TenantDomainSmokeTest {
         expiring.extendExpire(Instant.parse("2029-01-01T00:00:00Z"), LATE);
         check("续期后恢复可用", expiring.isAvailable(LATE));
         check("续期后允许再次到期通知", !expiring.isExpiredNotified());
+
+        // ---------- A21 事件完备性：续期 ----------
+        TenantEvents.TenantExpireExtended ext = (TenantEvents.TenantExpireExtended)
+                expiring.peekDomainEvents().stream()
+                        .filter(e -> e instanceof TenantEvents.TenantExpireExtended)
+                        .findFirst().orElseThrow();
+        check("A21 续期发 TenantExpireExtended",
+                "TenantExpireExtended".equals(ext.eventType())
+                        && "Tenant".equals(ext.aggregateType())
+                        && "T-20".equals(ext.aggregateId()));
+        check("TenantExpireExtended 载荷含 old/new 到期时间",
+                EXPIRE.toString().equals(ext.payload().get("oldExpireAt"))
+                        && "2029-01-01T00:00:00Z".equals(ext.payload().get("newExpireAt"))
+                        && "T-20".equals(ext.payload().get("tenantId")));
+        check("TenantExpireExtended 租户级 tenantId 有值、操作人身份留空",
+                "T-20".equals(ext.tenantId())
+                        && ext.identityId().isEmpty()
+                        && ext.dutyScope().isEmpty());
+        long extCount = expiring.peekDomainEvents().stream()
+                .filter(e -> e instanceof TenantEvents.TenantExpireExtended).count();
+        expiring.extendExpire(Instant.parse("2029-01-01T00:00:00Z"), LATE);
+        check("A21 续期到相同 expireAt 幂等，不重复发事件",
+                expiring.peekDomainEvents().stream()
+                        .filter(e -> e instanceof TenantEvents.TenantExpireExtended)
+                        .count() == extCount);
+        Tenant neverTenant = initializedTenant("T-21", "eta", uniqueSpec);
+        neverTenant.extendExpire(Instant.parse("2030-01-01T00:00:00Z"), NOW);
+        TenantEvents.TenantExpireExtended fromNever = (TenantEvents.TenantExpireExtended)
+                neverTenant.peekDomainEvents().stream()
+                        .filter(e -> e instanceof TenantEvents.TenantExpireExtended)
+                        .findFirst().orElseThrow();
+        check("原为永不过期时 oldExpireAt 为空串（payload 不接受 null）",
+                "".equals(fromNever.payload().get("oldExpireAt")));
+        check("永不过期 → 有限期 的 newExpireAt 正确",
+                "2030-01-01T00:00:00Z".equals(fromNever.payload().get("newExpireAt")));
+
         expectIllegal("续期不得早于当前时刻",
                 () -> expiring.extendExpire(LATE.minusSeconds(1), LATE));
         expectIllegal("续期不得早于原到期时间",
@@ -186,6 +249,8 @@ public final class TenantDomainSmokeTest {
                 () -> platform.changePackage(new PackageId("enterprise"), NOW));
         expectViolation("A15 平台域禁止到期", "A15", () -> platform.markExpired(LATE));
         expectViolation("A15 平台域禁止续期", "A15", () -> platform.extendExpire(LATE, NOW));
+        check("A15/A21 平台域不产生任何生命周期事件",
+                platform.peekDomainEvents().isEmpty());
         PlatformDomainFilterSpec filter = new PlatformDomainFilterSpec();
         check("A15 租户列表过滤哨兵域",
                 filter.excludePlatform(List.of(platform, machine, expiring)).size() == 2);

@@ -14,9 +14,10 @@ import java.util.Set;
  * Tenant 聚合根（本体 §3 / 建模文档 §2）。
  *
  * 承载：A2 登录前置有效性、A4-2 平台域哨兵、A13 tenantCode 全局唯一、
- * A14 停用/到期使会话失效的事件来源、A15 平台域隔离、Package 外部引用。
+ * A14 停用/到期使会话失效的事件来源、A15 平台域隔离、Package 外部引用、
+ * **A21 Saga 完整性（未全部 ACK 不得启用）与生命周期事件完备性（状态/有效期变化必发事件）**。
  *
- * 【Saga 不变量内聚】建模文档 §2「全部成功才发 TenantCreated」是业务规则，
+ * 【Saga 不变量内聚】建模文档 §2「全部成功才发 TenantCreated」是业务规则（V2.2 起编号 A21），
  * 由本聚合的 TenantInitProgress + acknowledgeXxx() 保证，application 层 Saga 只负责编排与补偿，
  * 不得绕过聚合直接把 status 改成 ENABLED。
  *
@@ -109,7 +110,7 @@ public final class Tenant extends AggregateRoot<TenantId> {
     public void acknowledgeRootOrg(String rootOrgId, Instant now) {
         assertInitInProgress();
         if (rootOrgId == null || rootOrgId.isBlank()) {
-            throw new DomainRuleViolation("SAGA-INIT", "根组织 ID 不能为空");
+            throw new DomainRuleViolation("A21", "根组织 ID 不能为空");
         }
         this.rootOrgId = new OrgId(rootOrgId);
         advance(TenantInitStep.ROOT_ORG, now);
@@ -125,7 +126,7 @@ public final class Tenant extends AggregateRoot<TenantId> {
         assertInitInProgress();
         Set<String> normalized = assignmentIds == null ? Set.of() : Set.copyOf(assignmentIds);
         if (normalized.size() != DutyRoleIds.REQUIRED) {
-            throw new DomainRuleViolation("SAGA-INIT",
+            throw new DomainRuleViolation("A21",
                     "租户初始化必须产出 3 个履职身份，实际: " + normalized.size());
         }
         this.dutyAssignmentIds = normalized;
@@ -142,7 +143,7 @@ public final class Tenant extends AggregateRoot<TenantId> {
     private void completeInitialization(Instant now) {
         if (rootOrgId == null || dutyRoleIds == null
                 || dutyAssignmentIds.size() != DutyRoleIds.REQUIRED) {
-            throw new DomainRuleViolation("SAGA-INIT",
+            throw new DomainRuleViolation("A21",
                     "Saga 步骤全部 ACK 但根组织/三员角色/履职身份产出不完整");
         }
         this.status = TenantStatus.ENABLED;
@@ -162,7 +163,7 @@ public final class Tenant extends AggregateRoot<TenantId> {
 
     private void assertInitInProgress() {
         if (initialized || initFailed) {
-            throw new DomainRuleViolation("SAGA-INIT",
+            throw new DomainRuleViolation("A21",
                     "初始化已结束（成功或失败），不得继续 ACK 步骤");
         }
     }
@@ -180,19 +181,21 @@ public final class Tenant extends AggregateRoot<TenantId> {
     }
 
     /**
-     * 重新启用（建模文档类图方法）。
-     * 【事件缺口】事件表无 TenantEnabled，本轮不臆造新事件；Step 4 下游 ACL 快照需主动拉取补偿。
+     * 重新启用（A21 Saga 完整性 + 事件完备性）。
+     * 初始化未完成 / 已失败的租户不得启用；只有 DISABLED → ENABLED 才发 TenantEnabled，
+     * 重复启用为幂等无操作。下游 ACL 快照按 eventType 重建可用态，禁止主动拉取补偿。
      */
     public void enable(Instant now) {
         assertRealTenant();
         if (!initialized || initFailed) {
-            throw new DomainRuleViolation("SAGA-INIT",
+            throw new DomainRuleViolation("A21",
                     "租户初始化未完成或已失败，不得启用（禁止绕过 Saga）");
         }
         if (status == TenantStatus.ENABLED) {
             return;
         }
         this.status = TenantStatus.ENABLED;
+        registerEvent(new TenantEvents.TenantEnabled(id().value(), now));
     }
 
     /** 到期定时任务：只登记一次事件，不改 status（到期是时间事实） */
@@ -207,13 +210,24 @@ public final class Tenant extends AggregateRoot<TenantId> {
     }
 
     /**
-     * 续期（建模文档类图方法）。
-     * 【事件缺口】事件表无 TenantExpireExtended，本轮不臆造新事件。
+     * 续期（A21 事件完备性）。新到期时间须晚于当前时刻且不早于原到期时间（ExpirePolicy.extendTo）。
+     * 续期到相同 expireAt 为**幂等无操作、不发事件**；成功后复位 expiredNotified 并发
+     * TenantExpireExtended，供下游按 eventType 重建有效期快照。
+     * oldExpireAt 为空串表示原为永不过期（payload 不接受 null）。
      */
     public void extendExpire(Instant newExpireAt, Instant now) {
         assertRealTenant();
+        Objects.requireNonNull(newExpireAt, "newExpireAt 不能为空");
+        Instant old = expirePolicy.expireAt();
+        if (newExpireAt.equals(old)) {
+            return;                                  // A21 幂等
+        }
         this.expirePolicy = expirePolicy.extendTo(newExpireAt, now);
         this.expiredNotified = false;                // 续期后允许再次到期通知
+        registerEvent(new TenantEvents.TenantExpireExtended(
+                id().value(),
+                old == null ? "" : old.toString(),
+                expirePolicy.expireAt().toString(), now));
     }
 
     /** changePackage()：Package 保持引用，只换 ID；配额由下游订阅 PackageChanged 重载 */

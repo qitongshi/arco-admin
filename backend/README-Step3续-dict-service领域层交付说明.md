@@ -110,7 +110,8 @@ P1-6 的原始问题是术语残留 `sys_user_status`，V2.0 已改为 `sys_memb
 3. ✅ `assertValueDomainImmutable()` 的公理依据不完整（V2.0 挂 A11）→ 新增 **A18** 并改挂。
 
 仍未闭环（转入待办 B 组，V2.2 处理，本轮未擅自改动）：
-- 「单父树无环」无公理编号（暂归 A5，编号顺延 **A20**）、「Saga 不变量」无编号（暂用 `SAGA-INIT`，顺延 **A21**）、`enable()` / `extendExpire()` 无对应领域事件——**Step 4 落地 ACL 快照前仍需一并补**，否则下游会留脏快照。
+- ✅ **「Saga 不变量」与 `enable()` / `extendExpire()` 事件缺口已由本体 V2.2 闭环**（A21 + `TenantEnabled` / `TenantExpireExtended`），见 `README-V2.2-租户生命周期事件完备性交付说明.md`。
+- 「单父树无环」仍无公理编号（暂归 A5，**预留 A20**，待办 3 处理）；Step 4 落地 ACL 快照前仍需补齐。
 - `OrgStatus` 值域、`OrgReferencePort.hasMembers` 快照时效、停用是否级联子树。
 
 ---
