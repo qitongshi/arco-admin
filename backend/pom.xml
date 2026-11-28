@@ -16,7 +16,8 @@
     <module>auth-service</module>
     <module>permission-service</module>
     <module>tenant-service</module>
-    <!-- Step 3 其余上下文：org / dict / file / audit / config -->
+    <module>org-service</module>
+    <!-- Step 3 其余上下文：dict / file / audit / config -->
     <!-- Step 4 追加：gateway 与各服务的 Spring Cloud Alibaba 运行时模块 -->
   </modules>
 
