@@ -1,0 +1,166 @@
+# Step 3 续 · config-service 领域层交付说明
+
+> 本体版本：**V2.4（零改动）** ｜ 交付日期：2026-11-29 ｜ 对应建模文档 §8 系统配置上下文 Config
+> 只交付 **domain 层**。零框架依赖、零跨上下文编译依赖、零硬编码业务取值。
+> 上下文序列：`auth` → `permission` → `tenant` → `org` → `dict` → **`config`（本轮）** → file / audit
+> 本轮全部改动以**一次本地 commit** 交付，不 push、不改写远程历史。
+
+---
+
+## 一、两条前置裁决（本轮开工前逐项拍板）
+
+| # | 待决项 | 裁决 | 落地方式 |
+|---|---|---|---|
+| 1 | D 组开工前本体要不要升版 | **A：不升版，直接按建模落代码** | 领域语义（Class / 属性 / 关系 / 公理 / 事件 / 规约）在 V2.0 本体与建模 §6~§8 已齐备；缺的只是**部署时可调的运维级取值**，不进本体 |
+| 2 | 三个服务先做哪个 | **A：先 `config-service`** | 三个服务在 domain 层零依赖、无拓扑顺序；Config 零 C 组耦合，用它同时验证「新建 module 骨架」与「裁决 1 的策略注入模式」 |
+
+**裁决 1 的三处留白**及本轮处理（禁令见 §三）：
+
+| 上下文 | 本体留白 | 处理 |
+|---|---|---|
+| Config | `configKey` 取值集合 / 命名规范、是否允许运行时新增配置项 | `Ports.ConfigKeyCatalogPort` 注入策略，`ConfigKeyCatalogSpec` 收口，具体值留 Step 4 配置化 |
+| File | MIME 白名单、文件大小上限、配额键名 | ⏳ 未动，待该服务交付时按同一模式处理 |
+| Audit | 脱敏字段清单、`AuditLogAccessed` 防递归口径 | ⏳ 未动，同上 |
+
+> `valueType` 值域、`ConfigScope` 值域**不是留白**：`STRING/NUMBER/BOOLEAN/JSON` 由建模 §8 明确，
+> `PLATFORM/TENANT` 由 A10 / A15 明确，属跨产品统一的领域语义，故在 domain 固化为枚举。
+
+---
+
+## 二、交付清单
+
+| 层 | 文件 | 内容 |
+|---|---|---|
+| `pom.xml` × 2 | 父 POM 追加 `config-service` module；模块 POM | 只依赖 `common-domain`，版本随 `2.4.0-SNAPSHOT` |
+| `model/shared` | `ConfigId` | 实体 ID（继承 `EntityId`） |
+| | `ConfigKey` | 配置键值对象；**只做结构性校验**（非空 / 无空白 / ≤128），零业务白名单 |
+| | `ConfigScope` | `{PLATFORM, TENANT}`（A10 / A15） |
+| | `ValueType` | `{STRING, NUMBER, BOOLEAN, JSON}` + `accepts()` / `parse()`（建模 §8） |
+| | `TypedValue` | 不可变值对象，构造即 A10 自检；`parse()` 返回 JDK 原生值 |
+| | `ConfigChangeType` | 事件载荷技术分类（非本体枚举，与 `DictChangeType` 同构） |
+| `model` | **`SystemConfig`** | 聚合根：本体 6 属性一个不多；`create` / `changeValue` / `changeDescription` / `restore` |
+| `event` | `ConfigEvents` | **仅 `ConfigChanged` 一类**（建模 §8 / 事件总表第 12 组），零新增事件 |
+| `service` | `ConfigTypeMatchSpec` | A10 `configValue ↔ valueType` 匹配 |
+| | `ConfigScopeSpec` | A10 **TENANT 覆盖 PLATFORM**；`resolve` / `resolveAll` / 脏数据拒绝 |
+| | `PlatformDomainConfigSpec` | A15 平台域双向隔离 |
+| | `ConfigKeyCatalogSpec` | **裁决 1 的策略收口点**：目录 + 运行时新增开关 |
+| | `DutySeparationMatrixGuardSpec` | A16 + 建模 §8 不变量「矩阵不落在 SystemConfig」 |
+| | `Ports` | `ConfigKeyCatalogPort`（部署级策略供给端口，**不是跨上下文 ACL**） |
+| `repository` | `ConfigRepositories` | `findByScopeAndKey` / `findAllEffective(tenantId)` / 继承 `findById` / `save` |
+| `test` | `ConfigDomainSmokeTest` | **187 项断言**，纯 `main`，不依赖 JUnit / Spring |
+
+---
+
+## 三、写死的禁令（裁决 1 的落地，已用测试钉住）
+
+> 裁决 1 采纳 A 的最大风险是「后续有人把具体值硬编码进 domain，从而绕过本体」。
+> 因此本轮把禁令写进交付说明并用反射断言锁死，违反即测试失败。
+
+1. **禁止在 `ConfigKey` / `ConfigKeyCatalogSpec` 中硬编码任何业务键名、白名单、前缀**。
+   测试断言两者都**没有集合 / 数组类型字段**；`ConfigKeyCatalogSpec` 只有一个端口引用。
+   换一个策略实现，domain 行为必须随之改变（测试用 4 组不同策略验证了这点）。
+2. **禁止给 `SystemConfig` 补 `tenantId` / `deleted` / `status` 字段**。本体 §3 只有 6 个属性；
+   测试用反射断言这些字段不存在。
+3. **禁止臆造未定义的业务能力**：不提供 `changeKey` / `changeScope` / `enable` / `disable` /
+   `markDeleted` / 任何 setter；测试逐项断言方法不存在。
+4. **禁止新增领域事件**：`ConfigEvents` 只有 1 个 record；测试断言无 `ConfigCreated` / `ConfigDeleted`。
+5. **禁止把 `DutySeparationMatrix` 变成可运行期修改的配置**：`DutySeparationMatrixGuardSpec`
+   在 `create()` 中优先级最高，即使目录策略放行也必须抛 `A16`。测试覆盖 5 种命名变体。
+6. **禁止把 A10 覆盖逻辑下沉到 SQL / 缓存**：`findAllEffective` 的 infrastructure 实现必须调用
+   `ConfigScopeSpec.resolveAll(candidates)`，仓储注释已写明。
+
+源码扫描佐证：`config-service/src/main/java` 中 `Set.of / List.of / Map.of` 只出现 1 次，
+是 `ConfigEvents.payload()` 的事件载荷构造，**不是白名单**。
+
+---
+
+## 四、四个架构判断（有主张的默认执行，均留痕）
+
+### ① 聚合不带 `tenantId`：租户维度只走查询 / 事件上下文
+
+本体 §3 `SystemConfig` 属性是 `configId / configKey / configValue / valueType / scope / description`，
+**没有 tenantId**；但建模 §8 的仓储是 `findAllEffective(tenantId)`，A15 又要区分平台域与租户域。
+
+处理：聚合严格 6 属性，不新增字段（硬性约束「任何新增字段先在本体增加定义」）。
+租户信息出现在三处**上下文**而非聚合状态：`findByScopeAndKey(..., tenantId)` 的查询参数、
+`findAllEffective(tenantId)` 的查询参数、`ConfigChanged.tenantId()` 的事件分区字段
+（`scope=PLATFORM` → A4-2 哨兵 `PLATFORM`；`scope=TENANT` → 真实租户 ID）。
+
+`PlatformDomainConfigSpec` 因此只能判定「平台域 / 真实租户域」这一层，
+**无法也不应判定「哪个真实租户」**——跨真实租户隔离属 A1，由 Step 4 查询上下文与 ACL 兜底。
+测试显式断言了这条边界，避免被误读为「domain 已实现租户隔离」。
+
+### ② A10 与 A15 分治：管理侧受 A15，解析侧受 A10
+
+A15 字面是「`scope=PLATFORM` 仅平台域可读写」，而 A10 是「TENANT 覆盖 PLATFORM」——
+租户读生效配置时**必然要读到** PLATFORM 层默认值，否则覆盖公理失去意义。
+
+处理：`PlatformDomainConfigSpec` 只约束「直接读写配置实体的管理操作」；
+`ConfigScopeSpec` 的生效值解析**不做请求方域鉴权**。若把 A15 套到解析侧，会凭空造出
+本体没有的规则「租户不能读平台默认配置」。两者分治已在两个类的注释里互相交叉引用。
+
+### ③ `configValue` 不进事件载荷
+
+配置值可能含密钥。事件只携带 `configId / configKey / valueType / scope / changeType`，
+订阅方按 `configKey` 回查刷新快照，避免敏感值扩散到 MQ 与审计日志。
+测试断言 payload 恰好 5 个键且不含 `configValue`。
+
+### ④ JSON 只做形状校验，完整语法留 infrastructure
+
+domain 层零框架依赖，`ValueType.JSON.accepts()` 只校验首尾括号配对，
+`parse()` 返回规范化字符串；完整 JSON 语法与对象映射由 Step 4 的解析器兜底。
+`NUMBER` 用 JDK `BigDecimal`、`BOOLEAN` 严格小写 `true/false`，都不引第三方库。
+
+---
+
+## 五、本轮暴露的待确认项（不自行假设业务规则，登记待拍板）
+
+| # | 事项 | 现状 | 建议 |
+|---|---|---|---|
+| Q1 | **「写入相同 `configValue` 是否应幂等」** | 本体 / 建模均未定义。本轮按「每次写操作都是一等事实」处理，**不静默去重**，必然发 `ConfigChanged` | Step 4 前拍板：幂等（不发事件）还是保留一等事实 |
+| Q2 | **`SystemConfig` 是否应持久化租户归属** | 本体无 `tenantId` 属性，本轮未加；靠查询上下文承载 | 若需持久化，须先走本体变更（新增属性），再改 DDD 模型与代码 |
+| Q3 | **跨真实租户隔离的落地层** | domain 只到「平台域 vs 真实租户域」；A1 的租户间隔离由 Step 4 查询上下文 / ACL 兜底 | 纳入 C 组 Step 4 前置清单 |
+| Q4 | **`configKey` 目录策略的具体值** | 由 `ConfigKeyCatalogPort` 注入，Step 4 配置化（Nacos / 达梦配置表 / 启动参数皆可） | 纳入 C 组；domain 不关心来源 |
+
+> 以上 Q1~Q4 **都不是本轮新增的本体概念**，故未升版；若将来 Q2 需要改本体，再按
+> 「本体 → DDD 模型 → 代码」顺序单独走一轮。
+
+---
+
+## 六、验证结果
+
+```
+javac --release 17 -Xlint:all   main 169 文件 → 279 class   0 error / 0 warning
+                                test   7 文件 →  24 class   0 error / 0 warning
+七套冒烟测试合计 699 项断言全部通过：
+  DomainSmokeTest              21 项 ✓（基线未回归）
+  LayeredSmokeTest             37 项 ✓（基线未回归）
+  PermissionDomainSmokeTest    64 项 ✓（基线未回归）
+  TenantDomainSmokeTest        79 项 ✓（基线未回归）
+  OrgDomainSmokeTest          173 项 ✓（基线未回归）
+  DictDomainSmokeTest         138 项 ✓（基线未回归）
+  ConfigDomainSmokeTest       187 项 ✓（本轮新增）
+mvn -q -DskipTests compile → EXIT=0（8 POM / 7 模块）
+源码扫描：框架 import 0 / 跨上下文 import 0 / 2.3.0 POM 残留 0 / 2.4.0 POM 8
+```
+
+`ConfigDomainSmokeTest` 的 187 项分布：值对象与类型匹配 ~50、裁决 1 策略注入 ~13、
+A16 矩阵禁令 ~10、A15 平台域 ~24、A10 覆盖顺序 ~22、聚合创建/改值 ~40、
+事件契约 ~17、零硬编码与无臆造方法 ~13、仓储契约 ~5。
+
+---
+
+## 七、剩余待办与下一项
+
+| 组 | 内容 | 状态 |
+|---|---|---|
+| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、**新增：Q3 跨租户 A1 兜底、Q4 configKey 目录策略实现** | ⏳ Step 4 前 |
+| C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
+| D | `config-service` ✅ **本轮闭环**；剩 `file-service` / `audit-service` 两个服务 domain | ⏳ 流程 A 排序后移 |
+| E | 历史留痕清理（非真实待办） | ⏳ |
+| — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
+
+6 份历史 README + 4 份历史变更单中的 D 组待办表述已统一刷新为「config 已闭环、剩 2 个」。
+
+下一项按「一项一项来」单独拍板：`file-service` 还是 `audit-service` 先做，
+以及 Q1（幂等性）是否需要提前裁决。

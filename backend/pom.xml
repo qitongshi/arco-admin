@@ -18,7 +18,8 @@
     <module>tenant-service</module>
     <module>org-service</module>
     <module>dict-service</module>
-    <!-- Step 3 其余上下文：file / audit / config -->
+    <module>config-service</module>
+    <!-- Step 3 其余上下文：file / audit -->
     <!-- Step 4 追加：gateway 与各服务的 Spring Cloud Alibaba 运行时模块 -->
   </modules>
 
