@@ -94,42 +94,40 @@ P1-6 的原始问题是术语残留 `sys_user_status`，V2.0 已改为 `sys_memb
 
 ---
 
-## 五、需要你拍板的一处本体公理疑问（不自行假设）
+## 五、本体公理疑问 —— 已裁决闭环（V2.1）
 
-**事件表没有 `DictionaryTypeDeleted`，也几乎没有「字典项重新启用」的事件。**
+原疑问：`DictionaryItem.status` 是否允许 `DISABLED → ENABLED` 回流？事件形态如何？
 
-- 本轮按与 org-service 一致的口径处理：物理删除事实并入 `DictionaryChanged(TYPE_DELETED)`，不臆造新事件；`disableItem()` 是**单向终态**，没有 `enableItem()`。
-- 但业务上「误停用一个字典项后想恢复」是常见诉求，且 A7 明确「内置字典只允许停用」——停用作为唯一退场动作通常意味着需要能恢复。
-- **本体未定义**：`DictionaryItem.status` 是否允许 `DISABLED → ENABLED` 回流？若允许，是否应新增 `DictionaryItemEnabled` 事件（还是复用 `DictionaryChanged(ITEM_ENABLED)`）？
+**用户裁决：B + X**
+- **B**：允许回流，先补本体 V2.1 再同步代码（否决「状态单向、恢复靠新建不同 `itemValue`」）。
+- **X**：新增独立一等领域事件 `DictionaryItemEnabled`，与 `disableItem()` 同构双发（否决「只复用 `DictionaryChanged(ITEM_ENABLED)`」）。
 
-我**没有自行加 `enableItem()`**，因为这会引入一个本体里不存在的状态流转与事件。请你定一句：
+已按「本体变更 → DDD 模型 → 代码」顺序落地，详见 `../05-本体变更单-V2.0至V2.1.md` 与 `README-V2.1-字典项状态回流交付说明.md`。
 
-> **A**：状态单向（`DISABLED` 为终态），需要恢复时新建不同 `itemValue` —— 保持本轮实现，本体零改动。
-> **B**：允许 `DISABLED → ENABLED`，先补本体 V2.1（状态机 + `DictionaryItemEnabled` 事件），再同步代码与前端缓存失效逻辑。
+本轮一并闭环的原待补项：
+1. ✅ `DictItemStatus` 值域由 **A19** 明确为 `{ENABLED, DISABLED}`，双向幂等。
+2. ✅ `DictChangeType.ITEM_ADDED` 复用错配 → 拆出 `ITEM_UPDATED`；另修 `rename()` 发 `TYPE_CREATED` 的同类错配 → `TYPE_UPDATED`（本轮核查新发现）。
+3. ✅ `assertValueDomainImmutable()` 的公理依据不完整（V2.0 挂 A11）→ 新增 **A18** 并改挂。
 
-默认按 A 继续；若选 B，我下一轮先出本体变更再改代码。
-
-### 其他待补（延续前几轮，未擅自改动）
-
-1. `DictionaryItem.status` 值域本体只写 `enum`，代码取 `ENABLED / DISABLED`；建议 V2.1 明确。
-2. 「单父树无环」无公理编号（org-service，暂归 A5）、「Saga 不变量」无编号（tenant-service，暂用 `SAGA-INIT`）、`enable()` / `extendExpire()` 无对应事件——**这些 Step 4 落地 ACL 快照前仍需一并补**，否则下游会留脏快照。
-3. `DictChangeType.ITEM_ADDED` 被 `changeItemPresentation()` 复用于「展示属性变更」，语义略宽；若 V2.1 补事件，建议拆出 `ITEM_UPDATED`。
+仍未闭环（转入待办 B 组，V2.2 处理，本轮未擅自改动）：
+- 「单父树无环」无公理编号（暂归 A5，编号顺延 **A20**）、「Saga 不变量」无编号（暂用 `SAGA-INIT`，顺延 **A21**）、`enable()` / `extendExpire()` 无对应领域事件——**Step 4 落地 ACL 快照前仍需一并补**，否则下游会留脏快照。
+- `OrgStatus` 值域、`OrgReferencePort.hasMembers` 快照时效、停用是否级联子树。
 
 ---
 
 ## 六、验证结果
 
 ```
-javac --release 17 -Xlint:all  main → 0 error / 0 warning，252 class
+javac --release 17 -Xlint:all  main → 0 error / 0 warning，253 class（V2.1 后）
                               test → 0 error / 0 warning
 DomainSmokeTest            21 项 ✓（基线未回归）
 LayeredSmokeTest           37 项 ✓（基线未回归）
 PermissionDomainSmokeTest  63 项 ✓（基线未回归）
 TenantDomainSmokeTest      67 项 ✓（基线未回归）
 OrgDomainSmokeTest        109 项 ✓（基线未回归）
-DictDomainSmokeTest       110 项 ✓
+DictDomainSmokeTest       138 项 ✓（V2.1 新增 28 项 A19 / A18 / 事件错配断言）
                           ─────────
-                          合计 407 项断言全部通过
+                          合计 435 项断言全部通过
 mvn -q -DskipTests compile → 成功（7 POM / 6 模块 / 158 Java 文件）
 源码扫描 → dict-service 无任何框架 import、无 auth / permission / tenant / org import
 ```
@@ -138,4 +136,6 @@ mvn -q -DskipTests compile → 成功（7 POM / 6 模块 / 158 Java 文件）
 
 ## 七、下一项
 
-按「一项一项来」继续 **`file-service` domain**：`FileResource` 聚合、`StorageKey` / `MimeType` / `FileSize` 值对象、**A12 只存元数据 + 逻辑删除 + 异步物理清理**、类型白名单与配额规约，`FileUploaded` / `FileDeleted` 两事件。做完照例带一个 commit hash 回来。
+用户已选**流程 A：先清待办、全部闭环后再推送**，故本轮不走「继续 `file-service` domain」。
+下一项按「一项一项来」从剩余待办中单独拍板；`file-service` / `audit-service` / `config-service` 三个服务 domain 仍在待办 D 组，排序后移。
+剩余清单与闭环状态见 `../05-本体变更单-V2.0至V2.1.md` §八。

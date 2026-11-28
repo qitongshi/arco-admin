@@ -12,6 +12,9 @@ import java.util.Set;
  * P1-6 分型规约：sys_member_status 与 sys_identity_status 必须是两个不同 dictType，
  * 且各自 itemValue 值域与 A11 双层状态机严格一致，不得互相借用值。
  *
+ * 【V2.1 依据澄清】本规约引用 A11 是**正确的**（值域内容来自 A11 状态机）；
+ * 「集合运行期不可变」由 A18 定义，落在 DictionaryType.assertValueDomainImmutable()。
+ *
  * 【为什么比"code 不重复"更严】两个 code 不同但值域相同（例如都放 ACTIVE/LOCKED/DISABLED）
  * 依然构成混淆：自然人状态机没有 LOCKED（A11），前端下拉会凭空多出一个不存在的状态。
  * 因此本规约同时校验：① 两个 code 都存在且不同；② 各自值域精确匹配内置注册表；

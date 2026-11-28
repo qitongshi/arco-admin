@@ -15,7 +15,9 @@ import java.util.Set;
  * 若把 LOCKED 塞进 identity 字典，或让两个 code 指向同一批 itemValue，
  * 就会在前端下拉里出现「自然人被锁定」这种本体不存在的状态，属于语义污染。
  *
- * 【本体依据】A11（状态机公理）+ 本体 §3 dictTypeCode 定义 + 建模文档 §5 P1-6 修复。
+ * 【本体依据】A11（状态机取值集）+ A18（集合固化，V2.1 新增）
+ *            + 本体 §3 dictTypeCode 定义 + 建模文档 §5 P1-6 修复。
+ * 【分工】A11 定义集合内容，A18 定义集合不可变，二者不互相替代。
  * 【不可变】静态 final Map + Set.copyOf，运行时不开放任何修改接口（同 DutySeparationMatrix 口径）。
  */
 public final class SystemStatusDictCatalog {

@@ -1,12 +1,17 @@
-# DDD 建模输出 V2.0 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.1 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.0》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（公理 A1~A17）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.1》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（公理 A1~A19）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
 > 菜单派生、SELF 语义修正、A3 并集归领域服务、审计 A17 独占读、达梦兼容、事件缺漏补齐、Step 编号回归。
 > 变更依据见 `04-本体变更单-V1.1至V2.0.md`。
+>
+> V2.0 → V2.1 同步内容（字典项状态回流）：`enableItem()` / `DictionaryItem.enable()`、
+> `DictionaryItemEnabled` 事件、A18 值域固化 / A19 状态回流、`DictItemStatus` 值域明确、
+> `DictChangeType` 补 `ITEM_ENABLED` / `ITEM_UPDATED` / `TYPE_UPDATED`。
+> 变更依据见 `05-本体变更单-V2.0至V2.1.md`。
 
 ---
 
@@ -454,6 +459,7 @@ classDiagram
     +items: DictionaryItem[]
     +addItem(label, value)
     +disableItem(itemId)
+    +enableItem(itemId)
   }
   class DictionaryItem {
     <<Entity>>
@@ -461,7 +467,7 @@ classDiagram
     +itemLabel
     +itemValue: ItemValue
     +sortOrder
-    +status
+    +status: DictItemStatus
   }
   DictionaryType *-- DictionaryItem
 ```
@@ -470,10 +476,12 @@ classDiagram
 |---|---|
 | 聚合边界 | DictionaryType 为根，DictionaryItem 为聚合内实体（1:N 组合），禁止脱离类型直接操作项 |
 | 值对象 | DictCode、ItemValue |
-| 规约 | `BuiltInDictProtectSpec`(A7)、`ItemNotReferencedSpec`(A9，引用检查**统一走开放接口 ACL**，消除 V1.1 的"或"字歧义)、**`sys_member_status` 与 `sys_identity_status` 必须为两个不同 dictType**（P1-6 修复） |
+| 规约 | `BuiltInDictProtectSpec`(A7)、`ItemNotReferencedSpec`(A9，引用检查**统一走开放接口 ACL**，消除 V1.1 的"或"字歧义)、**`sys_member_status` 与 `sys_identity_status` 必须为两个不同 dictType**（P1-6 修复）、`assertValueDomainImmutable`(**A18** 值域固化)、`enableItem` 状态回流(**A19**) |
+| 状态机 | `DictItemStatus ∈ {ENABLED, DISABLED}`，`ENABLED ↔ DISABLED` 双向且幂等（A19）；系统状态字典按 A18 豁免，恒为 `ENABLED` |
 | 仓储 | `DictionaryTypeRepository`：`findByCode` / `findAllWithItems` / `save` |
 
-**领域事件**：`DictionaryTypeCreated`、`DictionaryItemAdded` / `DictionaryItemDisabled`、`DictionaryChanged` → 前端字典缓存失效、Audit。
+**领域事件**：`DictionaryTypeCreated`、`DictionaryItemAdded` / `DictionaryItemDisabled` / **`DictionaryItemEnabled`**、`DictionaryChanged` → 前端字典缓存失效、Audit。
+启用与停用同构**双发**（细粒度事件 + 合并事实 `DictionaryChanged(ITEM_ENABLED)`）；`changeItemPresentation()` → `ITEM_UPDATED`，`rename()` → `TYPE_UPDATED`（修 V2.0 语义错配）。
 
 ---
 
@@ -604,7 +612,7 @@ classDiagram
 | 7 | RolePermissionAssigned / RoleGranted / RoleRevoked / **DutyConflictRejected** / DataScopeChanged | Permission | 异步 | Auth(permVersion INCR)、DataScopeResolver、Audit | 是 |
 | 8 | PermissionCreated / PermissionDeleted / MenuTreeChanged | Permission | 异步 | 前端展示、Audit | 是 |
 | 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged | Org | 异步 | Permission 组织快照、前端、Audit | 是 |
-| 10 | DictionaryTypeCreated / DictionaryItemAdded / DictionaryItemDisabled / DictionaryChanged | Dictionary | 异步 | 前端字典缓存、Audit | 是 |
+| 10 | DictionaryTypeCreated / DictionaryItemAdded / DictionaryItemDisabled / **DictionaryItemEnabled** / DictionaryChanged | Dictionary | 异步 | 前端字典缓存、Audit | 是 |
 | 11 | FileUploaded / FileDeleted | File | 异步 | 存储清理、Audit | 是 |
 | 12 | ConfigChanged | Config | 异步 | 各上下文快照、Audit | 是 |
 | 13 | **AuditLogAccessed** | Audit | 异步 | Audit 自身 append | 是 |

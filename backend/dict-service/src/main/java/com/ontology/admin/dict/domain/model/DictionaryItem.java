@@ -11,7 +11,9 @@ import java.util.Objects;
  * 【组合边界】DictionaryType 是唯一聚合根，本类是 1:N 组合中的实体：
  *  - 不继承 AggregateRoot、不注册领域事件、不单独有 Repository；
  *  - 构造器与状态变更方法均为**包私有**，禁止脱离类型在 application / interfaces 层直接操作；
- *  - 唯一变更入口是 DictionaryType.disableItem()（前置 A9 引用检查）。
+ *  - 状态变更入口只有 DictionaryType.disableItem()（前置 A9 引用检查）
+ *    与 DictionaryType.enableItem()（A19 状态回流，无需 A9 检查）；
+ *  - A19：ENABLED ↔ DISABLED 双向幂等，itemValue 永不可改。
  *
  * 字段严格对齐本体：dictItemId / dictTypeId / itemLabel / itemValue / sortOrder / status / extraJson。
  */
@@ -20,7 +22,7 @@ public final class DictionaryItem {
     private final DictItemId id;
     private final DictCode dictTypeCode;      // 冗余持有，供 A9 开放接口查询（语义同源，非新概念）
     private String itemLabel;
-    private final ItemValue itemValue;        // 不可变：取值不允许修改，只允许停用
+    private final ItemValue itemValue;        // 不可变：取值不允许修改（A9 / A19）
     private int sortOrder;
     private DictItemStatus status;
     private DictItemExtra extra;
@@ -46,12 +48,20 @@ public final class DictionaryItem {
                 sortOrder, status, extra);
     }
 
-    /** 包私有：唯一状态变更入口由 DictionaryType 在 A9 校验通过后调用 */
+    /** 包私有：由 DictionaryType 在 A9 引用检查通过后调用（幂等） */
     void disable() {
         if (status == DictItemStatus.DISABLED) {
             return;                                  // 幂等
         }
         this.status = DictItemStatus.DISABLED;
+    }
+
+    /** 包私有：A19 状态回流，原地恢复为 ENABLED（幂等，不改 itemValue） */
+    void enable() {
+        if (status == DictItemStatus.ENABLED) {
+            return;                                  // A19 幂等
+        }
+        this.status = DictItemStatus.ENABLED;
     }
 
     /** 包私有：仅允许改展示属性，itemValue 永不改（A9 语义稳定） */

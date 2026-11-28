@@ -23,7 +23,8 @@ import java.util.Set;
  * 【组合边界】DictionaryItem 是聚合内实体（1:N 组合），禁止脱离类型直接操作项：
  * 所有 item 的创建 / 停用 / 展示属性变更必须经由本聚合的公开方法。
  *
- * 承载：A7 内置字典禁物理删除、A9 引用项禁停用 + code 全局唯一、A11 / P1-6 状态字典分型。
+ * 承载：A7 内置字典禁物理删除、A9 引用项禁停用 + code 全局唯一、
+ *       A18 系统状态字典值域固化、A19 字典项状态回流、P1-6 状态字典分型。
  * 【平台级全局】无 tenantId 维度；DictionaryChanged 为合并事实，前端缓存单一订阅点失效。
  */
 public final class DictionaryType extends AggregateRoot<DictTypeId> {
@@ -112,9 +113,9 @@ public final class DictionaryType extends AggregateRoot<DictTypeId> {
     // ---------- 聚合内实体的唯一操作入口 ----------
 
     /**
-     * 添加字典项：itemValue **类型内唯一**（本体 §3）。
-     * 【口径】已停用项仍占位，不允许用相同 value 重新添加 —— 避免同一取值在历史数据与
-     * 当前下拉中产生二义性；需要恢复语义时应新增不同 value（A9 稳定性）。
+     * 添加字典项：itemValue **类型内唯一**（本体 §3 / A9）。
+     * 【V2.1 修订】已停用项仍占位，不允许用相同 value 重新添加（避免二义性）；
+     * 但「恢复语义」不再靠新增不同 value，而是走 A19 的 enableItem() 原地回流。
      */
     public void addItem(DictItemId itemId, String label, ItemValue value,
                         int sortOrder, DictItemExtra extra, Instant now) {
@@ -140,8 +141,8 @@ public final class DictionaryType extends AggregateRoot<DictTypeId> {
     }
 
     /**
-     * 停用字典项（A9 前置引用检查，统一走开放接口 ACL）。
-     * 系统状态字典的值域由 A11 固定，禁止裁剪任何项（否则分型规约立即失配）。
+     * 停用字典项（A9 前置引用检查，统一走开放接口 ACL；A19 幂等）。
+     * 系统状态字典由 A18 固化，禁止裁剪任何项（否则 P1-6 分型规约立即失配）。
      */
     public void disableItem(DictItemId itemId,
                             ItemNotReferencedSpec notReferencedSpec,
@@ -161,15 +162,38 @@ public final class DictionaryType extends AggregateRoot<DictTypeId> {
                 Set.of(item.value().value()), "字典项停用（A9 引用检查通过）", now));
     }
 
-    /** 修改展示属性（itemValue 永不改，保证 A9 语义稳定） */
+    /**
+     * 启用字典项（A19 状态回流）：把已停用项原地恢复为 ENABLED。
+     *
+     * 【为什么不做 A9 引用检查】A9 约束的是「被业务引用禁止停用」；启用是放大可用性，
+     * 不产生悬挂引用，故无需 ACL 端口（签名与 disableItem 刻意不同）。
+     * 【为什么不做 A18 值域固化断言】启用既不新增也不裁剪 value，不改变启用项取值集合；
+     * 且系统状态字典恒为 ENABLED（A18），不存在可启用项，本方法对其为无操作。
+     * 【双发】与 disableItem 同构：细粒度 DictionaryItemEnabled + 合并事实 DictionaryChanged。
+     */
+    public void enableItem(DictItemId itemId, Instant now) {
+        assertNotDeleted();
+        DictionaryItem item = requireItem(itemId);
+        if (item.isEnabled()) {
+            return;                                   // A19 幂等
+        }
+        item.enable();
+        registerEvent(new DictionaryEvents.DictionaryItemEnabled(
+                id().value(), code.value(), itemId.value(), item.value().value(), now));
+        registerEvent(new DictionaryEvents.DictionaryChanged(
+                DictChangeType.ITEM_ENABLED.name(), code.value(),
+                Set.of(item.value().value()), "字典项启用（A19 状态回流）", now));
+    }
+
+    /** 修改展示属性（itemValue 永不改，保证 A9 / A19 语义稳定） */
     public void changeItemPresentation(DictItemId itemId, String label,
                                        int sortOrder, DictItemExtra extra, Instant now) {
         assertNotDeleted();
-        // A11 固化的是「有哪些 value」，不约束展示标签/排序/扩展，故允许修改
+        // A18 固化的是「有哪些 value」，不约束展示标签/排序/扩展，故允许修改
         DictionaryItem item = requireItem(itemId);
         item.changePresentation(label, sortOrder, extra);
         registerEvent(new DictionaryEvents.DictionaryChanged(
-                DictChangeType.ITEM_ADDED.name(), code.value(),
+                DictChangeType.ITEM_UPDATED.name(), code.value(),
                 Set.of(item.value().value()), "字典项展示属性变更", now));
     }
 
@@ -177,7 +201,7 @@ public final class DictionaryType extends AggregateRoot<DictTypeId> {
         assertNotDeleted();
         this.name = requireName(newName);
         registerEvent(new DictionaryEvents.DictionaryChanged(
-                DictChangeType.TYPE_CREATED.name(), code.value(), Set.of(),
+                DictChangeType.TYPE_UPDATED.name(), code.value(), Set.of(),
                 "字典类型名称变更", now));
     }
 
@@ -232,13 +256,14 @@ public final class DictionaryType extends AggregateRoot<DictTypeId> {
     }
 
     /**
-     * 系统状态字典值域由 A11 固化，禁止任何运行期增删/停用项。
+     * A18 系统状态字典值域固化：禁止任何运行期增删/停用项。
+     * V2.0 挂 A11 属依据不完整——A11 只定义状态机取值集，不含「集合不可变」；V2.1 改挂 A18。
      * 这是 "不可变内置值对象" 口径在聚合根上的体现（同 DutySeparationMatrix）。
      */
     private void assertValueDomainImmutable() {
         if (code.isSystemStatusCode()) {
-            throw new DomainRuleViolation("A11",
-                    "系统状态字典值域由 A11 固定，禁止运行期增删或停用字典项: " + code.value());
+            throw new DomainRuleViolation("A18",
+                    "系统状态字典值域由 A18 固化，禁止运行期增删或停用字典项: " + code.value());
         }
     }
 

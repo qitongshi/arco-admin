@@ -13,7 +13,8 @@ import java.util.Set;
 
 /**
  * dict-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
- * 覆盖 A7 / A9 / A11 / P1-6 与建模文档 §5 组合边界、值域分型、引用检查单路径。
+ * 覆盖 A7 / A9 / A11 / A18 / A19 / P1-6 与建模文档 §5 组合边界、值域分型、
+ * 引用检查单路径、V2.1 字典项状态回流。
  */
 public final class DictDomainSmokeTest {
 
@@ -28,6 +29,7 @@ public final class DictDomainSmokeTest {
         testA9ReferenceCheck();
         testA7BuiltInProtection();
         testSystemStatusDomainP16();
+        testEnableItem();
         testEvents();
 
         System.out.println("DictDomainSmokeTest: " + passed + " 项断言全部通过");
@@ -120,8 +122,11 @@ public final class DictDomainSmokeTest {
                 DictItemExtra.of(java.util.Map.of("color", "orange")), NOW);
         check("展示属性可改", "待支付".equals(t.items().get(0).itemLabel()));
         check("展示属性变更后 value 不变", "PENDING".equals(t.items().get(0).value().value()));
-        check("展示属性变更发合并事实",
-                t.pullDomainEvents().stream().anyMatch(e -> e instanceof DictionaryEvents.DictionaryChanged));
+        List<DomainEvent> presEvs = t.pullDomainEvents();
+        check("展示属性变更发合并事实", presEvs.stream()
+                .anyMatch(e -> e instanceof DictionaryEvents.DictionaryChanged));
+        check("展示属性变更 changeType=ITEM_UPDATED（V2.1 修错配）",
+                "ITEM_UPDATED".equals(((DictionaryEvents.DictionaryChanged) presEvs.get(0)).changeType()));
 
         expectViolation("跨类型 itemId 拒绝(A9)", "A9",
                 () -> t.disableItem(new DictItemId("NOT_EXIST"),
@@ -215,7 +220,7 @@ public final class DictDomainSmokeTest {
         check("普通字典 code 可改判定通过", safe(() -> spec.assertCodeChangeable(plainType("x_status"))));
     }
 
-    // ---------- P1-6 / A11 状态字典分型与值域固化 ----------
+    // ---------- P1-6 / A11 值集 / A18 值域固化 ----------
 
     private static void testSystemStatusDomainP16() {
         UniquePort port = new UniquePort();
@@ -244,14 +249,15 @@ public final class DictDomainSmokeTest {
         check("内置初始化发 DictionaryChanged", initEvents.stream()
                 .anyMatch(e -> e instanceof DictionaryEvents.DictionaryChanged));
 
-        // A11：值域固化，运行期禁止增删 / 停用
-        expectViolation("系统状态字典禁止运行期增项(A11)", "A11",
+        // A18：集合不可变（V2.0 曾错挂 A11，V2.1 归位）
+        // 注意：A11 仍是正确的「值域内容」依据，SystemStatusDictCatalog / SeparationSpec 继续引用 A11
+        expectViolation("系统状态字典禁止运行期增项(A18)", "A18",
                 () -> member.addItem(new DictItemId("NEW"), "新状态",
                         new ItemValue("NEW"), 9, null, NOW));
-        expectViolation("系统状态字典禁止运行期停用项(A11)", "A11",
+        expectViolation("系统状态字典禁止运行期停用项(A18)", "A18",
                 () -> member.disableItem(new DictItemId("SYS1:LOCKED"),
                         new ItemNotReferencedSpec(new RefPort()), NOW));
-        check("展示标签仍可改（A11 不约束 label）", safe(() ->
+        check("展示标签仍可改（A18 不约束 label）", safe(() ->
                 member.changeItemPresentation(new DictItemId("SYS1:LOCKED"),
                         "已锁定", 1, null, NOW)));
 
@@ -295,6 +301,97 @@ public final class DictDomainSmokeTest {
                 () -> sep.assertCatalogComplete(List.of(member)));
         expectViolation("系统状态 code 重复拒绝(A9)", "A9",
                 () -> sep.assertCatalogComplete(List.of(member, identity, identity)));
+    }
+
+    // ---------- A19 字典项状态回流（V2.1 新增） ----------
+
+    private static void testEnableItem() {
+        DictionaryType t = plainType("order_status");
+        ItemNotReferencedSpec spec = new ItemNotReferencedSpec(new RefPort());
+
+        // 停用 → 启用：原地恢复，itemValue 不变
+        t.disableItem(new DictItemId("I1"), spec, NOW);
+        check("前置：项已停用", !t.findItemById(new DictItemId("I1")).isEnabled());
+        check("前置：启用值集合收缩", !t.enabledItemValues().contains("PENDING"));
+        t.pullDomainEvents();
+
+        t.enableItem(new DictItemId("I1"), NOW);
+        DictionaryItem item = t.findItemById(new DictItemId("I1"));
+        check("A19 启用后状态 ENABLED", item.status() == DictItemStatus.ENABLED);
+        check("A19 启用后 isEnabled", item.isEnabled());
+        check("A19 启用不改 itemValue", "PENDING".equals(item.value().value()));
+        check("A19 启用后值集合恢复", t.enabledItemValues().contains("PENDING"));
+
+        // 双发：细粒度一等领域事实 + 合并事实
+        List<DomainEvent> evs = t.pullDomainEvents();
+        check("A19 启用恰好发 2 条事件", evs.size() == 2);
+        check("A19 启用发 DictionaryItemEnabled", evs.stream()
+                .anyMatch(e -> e instanceof DictionaryEvents.DictionaryItemEnabled));
+        check("A19 启用发 DictionaryChanged", evs.stream()
+                .anyMatch(e -> e instanceof DictionaryEvents.DictionaryChanged));
+        DictionaryEvents.DictionaryItemEnabled fine = evs.stream()
+                .filter(e -> e instanceof DictionaryEvents.DictionaryItemEnabled)
+                .map(e -> (DictionaryEvents.DictionaryItemEnabled) e)
+                .findFirst().orElseThrow();
+        check("细粒度事件 eventType 正确", "DictionaryItemEnabled".equals(fine.eventType()));
+        check("细粒度事件载荷含 itemValue", "PENDING".equals(fine.payload().get("itemValue")));
+        check("细粒度事件平台级 tenantId 空串", "".equals(fine.tenantId()));
+        DictionaryEvents.DictionaryChanged changed = evs.stream()
+                .filter(e -> e instanceof DictionaryEvents.DictionaryChanged)
+                .map(e -> (DictionaryEvents.DictionaryChanged) e)
+                .findFirst().orElseThrow();
+        check("合并事实 changeType=ITEM_ENABLED", "ITEM_ENABLED".equals(changed.changeType()));
+        check("合并事实载荷含 affectedItemValues",
+                changed.payload().containsKey("affectedItemValues"));
+
+        // 幂等：已启用项重复启用不产生事件
+        t.enableItem(new DictItemId("I1"), NOW);
+        check("A19 启用幂等（不发事件）", t.pullDomainEvents().isEmpty());
+        check("A19 幂等后状态不变", t.findItemById(new DictItemId("I1")).isEnabled());
+
+        // 启用不需要 A9 引用检查（签名刻意无 spec 参数）
+        DictionaryType t2 = plainType("order_status");
+        t2.disableItem(new DictItemId("I1"),
+                new ItemNotReferencedSpec(new RefPort()), NOW);
+        t2.pullDomainEvents();
+        check("A19 启用无需 A9 端口即可执行", safe(() ->
+                t2.enableItem(new DictItemId("I1"), NOW)));
+        check("被引用项仍可启用", t2.findItemById(new DictItemId("I1")).isEnabled());
+
+        // 组合边界 / 已删除
+        expectViolation("A19 启用跨类型 itemId 拒绝(A9)", "A9",
+                () -> t.enableItem(new DictItemId("NOT_EXIST"), NOW));
+        DictionaryType deleted = plainType("order_status");
+        deleted.markDeleted(new BuiltInDictProtectSpec(), NOW);
+        expectViolation("已删除字典不得启用(A7)", "A7",
+                () -> deleted.enableItem(new DictItemId("I1"), NOW));
+
+        // A18 豁免：系统状态字典恒 ENABLED，启用为无操作（不抛 A18、不发事件）
+        DictionaryType member = DictionaryType.createSystemStatus(
+                new DictTypeId("SYS-EN"), DictCode.memberStatus(), "成员状态",
+                new UniquePort(), new SystemStatusDictSeparationSpec(), NOW);
+        member.pullDomainEvents();
+        check("A18 系统状态字典项恒 ENABLED",
+                member.items().stream().allMatch(DictionaryItem::isEnabled));
+        check("A19 对系统状态字典启用为无操作（不抛 A18）", safe(() ->
+                member.enableItem(new DictItemId("SYS-EN:LOCKED"), NOW)));
+        check("A18 启用无操作不发事件", member.pullDomainEvents().isEmpty());
+        check("A18 值域未被回流改变",
+                member.enabledItemValues().equals(Set.of("ACTIVE", "LOCKED", "DISABLED")));
+
+        // V2.1 修两处事件语义错配
+        DictionaryType t3 = plainType("order_status");
+        t3.changeItemPresentation(new DictItemId("I1"), "待处理改", 1, null, NOW);
+        List<DomainEvent> upd = t3.pullDomainEvents();
+        check("展示属性变更只发 1 条合并事实", upd.size() == 1);
+        check("展示属性变更 changeType=ITEM_UPDATED（不再复用 ITEM_ADDED）",
+                "ITEM_UPDATED".equals(
+                        ((DictionaryEvents.DictionaryChanged) upd.get(0)).changeType()));
+        t3.rename("新名称", NOW);
+        List<DomainEvent> ren = t3.pullDomainEvents();
+        check("改名 changeType=TYPE_UPDATED（不再发 TYPE_CREATED）",
+                "TYPE_UPDATED".equals(
+                        ((DictionaryEvents.DictionaryChanged) ren.get(0)).changeType()));
     }
 
     // ---------- 事件语义 ----------

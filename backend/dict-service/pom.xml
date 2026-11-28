@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.0.0-SNAPSHOT</version>
+    <version>2.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>dict-service</artifactId>
@@ -14,7 +14,7 @@
   <description>
     本阶段只交付 domain 层：DictionaryType 聚合根 + DictionaryItem 聚合内实体（1:N 组合）、
     DictCode / ItemValue / DictItemExtra 值对象、SystemStatusDictCatalog 内置值域、
-    3 个规约、4 类领域事件与仓储契约。
+    3 个规约、5 类领域事件（V2.1 新增 DictionaryItemEnabled）与仓储契约。
     只依赖 common-domain，零框架依赖、零跨上下文依赖（A9 引用检查走开放接口 ACL）。
   </description>
 
