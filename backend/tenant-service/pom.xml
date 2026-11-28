@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.ontology.admin</groupId>
+    <artifactId>admin-platform</artifactId>
+    <version>2.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>tenant-service</artifactId>
+  <name>租户上下文 - 领域层（Step 3）</name>
+  <description>
+    本阶段只交付 domain 层：Tenant 聚合、TenantInitProgress（Saga 不变量）、
+    TenantCode / ExpirePolicy / PackageId / PlatformSentinel / CapabilityQuota 值对象、
+    4 个规约、5 类领域事件与仓储契约。
+    只依赖 common-domain，零框架依赖、零跨上下文依赖（ACL 用字符串协议对接）。
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.ontology.admin</groupId>
+      <artifactId>common-domain</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+</project>

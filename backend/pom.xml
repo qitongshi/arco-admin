@@ -15,7 +15,8 @@
     <module>common-domain</module>
     <module>auth-service</module>
     <module>permission-service</module>
-    <!-- Step 3 其余上下文：tenant / org / dict / file / audit / config -->
+    <module>tenant-service</module>
+    <!-- Step 3 其余上下文：org / dict / file / audit / config -->
     <!-- Step 4 追加：gateway 与各服务的 Spring Cloud Alibaba 运行时模块 -->
   </modules>
 
