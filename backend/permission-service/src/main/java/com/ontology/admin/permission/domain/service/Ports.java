@@ -16,7 +16,13 @@ public final class Ports {
 
     private Ports() {}
 
-    /** A16：查询某成员已持有的履职身份，用于职责分离前置校验 */
+    /**
+     * A16：查询某成员已持有的履职身份，用于职责分离前置校验。
+     *
+     * 【V2.4 落地边界】本体 A16 已把互斥判定主体收紧为 `identityId`（自然人），
+     * 本端口签名仍沿用建模 V2.0 的 `userId` 命名，**本轮不改**；Step 4 由 Auth ACL 提供
+     * `identityIdOf(userId)` 完成映射后统一收紧，不改本轮事件契约。
+     */
     public interface DutyAssignmentPort {
         Set<AdminDutyType> dutiesOf(String userId, TenantId tenantId, DutyScope scope);
 

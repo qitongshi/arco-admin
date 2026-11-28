@@ -16,6 +16,10 @@ import java.util.Set;
  * 单父树 + 物化路径 OrgPath；承载 A1 租户隔离、A4-2 平台哨兵、
  * **A20 单父树无环 / 物化路径完整性 / 节点合法性**、A7 存在下级/成员禁删、A15 平台域隔离。
  * 【V2.3】原挂 A5 的树约束全部改挂 A20；A5 回归「菜单-权限单一来源」本义。
+ * 【V2.4】A7 明确 status 仅 {ENABLED, DISABLED} 单向终态（无 enable() / 无状态回流）；
+ * 级联语义由**派生只读属性** effectiveStatus 承载（方案 B2）——createChild 新增接收
+ * EffectiveOrgStatus 的重载，把祖先链停用一并纳入 A20 节点合法性判定；
+ * 原 5 参签名委托保持兼容。**disable() 本轮零变更**：仍只写本节点、不写子树、不发子树事件。
  *
  * 【子树移动不变量内聚】建模文档要求「移动节点 = 改 parentId + 重算子树 orgPath，单事务完成」。
  * 单聚合无法改写兄弟聚合，故由 OrgTreeService 统一编排：
@@ -83,15 +87,34 @@ public final class Organization extends AggregateRoot<OrgId> {
     }
 
     /**
-     * 挂载子组织。父路径 + 子 id 组成物化路径；父子同租户由调用方规约保证。
-     * 父节点已停用时禁止新增子节点（避免停用组织"复活"出活跃分支）。
+     * 挂载子组织（兼容 V2.3 签名）。父路径 + 子 id 组成物化路径；父子同租户由调用方规约保证。
+     * 未携带祖先链上下文时，等价于按本节点 status 判定（旧行为：父节点已停用禁止挂新子）。
+     * 查询侧若已知祖先链，应改用 6 参重载传入派生的 {@link EffectiveOrgStatus}（V2.4 / A20 / R1）。
      */
     public Organization createChild(OrgId childId, String childName, int sortOrder,
                                     String leaderUserId, Instant now) {
+        return createChild(childId, childName, sortOrder, leaderUserId,
+                EffectiveOrgStatus.ofSelf(status), now);
+    }
+
+    /**
+     * 挂载子组织（本体 V2.4 / A7 派生规则 / A20 节点合法性）。
+     *
+     * parentEffective 由查询侧经 OrgEffectiveStatusResolver 沿祖先链 AND 派生后传入：
+     * 只要本节点或任一祖先有效停用，即禁止挂新子（覆盖「祖先停用导致整支连带下线」）。
+     * 该判定是**只读前置校验**：不改本节点或后代 status、不发事件、不参与状态流转；
+     * 作用范围 R1 仅结构层，不影响 A2 登录 / A6 数据范围 / A14 会话复核。
+     */
+    public Organization createChild(OrgId childId, String childName, int sortOrder,
+                                    String leaderUserId, EffectiveOrgStatus parentEffective,
+                                    Instant now) {
         assertNotDeleted();
-        if (!status.isEnabled()) {
+        EffectiveOrgStatus effective = Objects.requireNonNull(parentEffective,
+                "parentEffective 不能为空；无祖先上下文请传 EffectiveOrgStatus.ofSelf(status)");
+        if (effective.isDisabled()) {
             throw new DomainRuleViolation("A20",
-                    "已停用组织不得挂载新子组织: " + id().value());
+                    "有效停用组织（含祖先链停用）不得挂载新子组织: " + id().value()
+                            + " — " + effective.reason());
         }
         Objects.requireNonNull(childId, "childId 不能为空");
         if (childId.equals(id())) {

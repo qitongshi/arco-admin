@@ -16,6 +16,12 @@ import java.util.Optional;
  * '/1/5/%'（哨兵为 '/PLATFORM\_ORG/%'），实现层必须生成
  * {@code LIKE ? ESCAPE '\'}，不得使用 MySQL 专有路径函数，也不能省略 ESCAPE
  * （省略则 '_' 变单字符通配，会跨组织误匹配）。
+ *
+ * 【V2.4 派生链取数口径，不新增端口】`effectiveStatus` 是只读派生值，**不落库**；
+ * 查询侧用 `findTreeByTenant(tenantId)` 取回整棵租户树，按目标 `orgPath` 的祖先段
+ * 从根到直接父筛出祖先链，交给 `OrgEffectiveStatusResolver` 做 AND 派生（A7 / A20 / A1）。
+ * 祖先链必须与路径段逐一对应，缺段 / 乱序 / 跨租户一律按数据损坏拒绝；
+ * 严禁把派生值写入事件载荷或 DTO 可编辑字段。
  */
 public final class OrgRepositories {
 

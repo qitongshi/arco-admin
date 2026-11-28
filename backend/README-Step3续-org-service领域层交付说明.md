@@ -95,9 +95,9 @@ if (moving.orgPath().contains(newParent.orgPath())) → 成环
 ## 五、待办与本体建议（A20 已闭环）
 
 1. ✅ **「单父树无环」已由本体 V2.3 补 A20 闭环**（`../07-本体变更单-V2.2至V2.3.md`）：单父 / 无环 / 唯一根 / 物化路径完整性 / rebase 原子性统一归 A20；本模块 13 处 `DomainRuleViolation("A5")` 与测试期望 axiom 全部改为 `A20`。**A1 同租户、A7 禁删、A15 平台域保持不变**；A5 回归「菜单-权限单一来源」本义。
-2. **`OrgStatus` 值域本体未明确**：本体只写 `status: enum`。代码按 A7「只允许停用」取 `ENABLED / DISABLED` 两态，未新增 `DELETED` 态（删除用 `deleted` 布尔标记，聚合随即不再加载）。
-3. **`OrgReferencePort.hasMembers` 的快照时效**：成员变动到组织删除校验之间存在窗口，Step 4 需明确 ACL 快照刷新策略（沿用 `TenantStatusPort` 的高优先级事件通道，还是删除前实时 Feign 复核）。
-4. **停用是否级联子树**：本体 A7 只说「只允许停用」，未定义停用父组织后子组织状态。本轮 `disable()` **不级联**，仅禁止在已停用组织下新建子组织（避免复活活跃分支）。若业务要求级联，需在领域服务补编排。
+2. ✅ **`OrgStatus` 值域已由本体 V2.4 明确**（`../08-本体变更单-V2.3至V2.4.md`）：`{ENABLED, DISABLED}` 单向终态、幂等，不新增 `DELETED` 态（删除用 `deleted` 布尔标记）；不提供 `enable()`、不做状态回流。
+3. **`OrgReferencePort.hasMembers` 的快照时效**：成员变动到组织删除校验之间存在窗口，Step 4 需明确 ACL 快照刷新策略（沿用 `TenantStatusPort` 的高优先级事件通道，还是删除前实时 Feign 复核）。⏳ 转 C 组，本版未处理。
+4. ✅ **停用是否级联子树已由本体 V2.4 闭环**：采纳方案 B + **B2 派生有效态**，`effectiveStatus` = 本节点 `status` ∧ 沿 `orgPath` 全部祖先 `status`（AND）；由 `OrgEffectiveStatusResolver` 只读派生，**不写子树 status、不发子树事件**，`disable()` 零变更。作用范围收敛到 **R1 仅结构层**（禁挂新子 / 禁移入 / 树灰显），不影响 A2 / A6 / A14。
 5. ✅ 上一轮遗留的 tenant 事件缺口（`enable()` / `extendExpire()` 无对应事件）与 Saga 不变量无编号，**已由本体 V2.2 闭环**（A21 + `TenantEnabled` / `TenantExpireExtended`），见 `README-V2.2-租户生命周期事件完备性交付说明.md`。
 
 ---

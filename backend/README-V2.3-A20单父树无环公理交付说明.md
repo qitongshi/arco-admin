@@ -105,8 +105,9 @@ mvn -q -DskipTests compile → EXIT=0
 
 | 组 | 内容 | 状态 |
 |---|---|---|
-| B | `OrgStatus` 值域明确、组织停用是否级联子树、`OrgReferencePort.hasMembers` 快照时效 | ⏳ **V2.4**（下一项） |
-| C | Step 4 前置：`TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、A16 收紧到 `identityId`、Saga 补偿顺序与幂等、**各上下文 `DomainRuleViolation → HTTP` 映射（含 A20）** | ⏳ Step 4 前 |
+| B | `OrgStatus` 值域明确、组织停用是否级联子树 | ✅ **V2.4 已闭环**（`README-V2.4-组织有效停用与A16主体收紧交付说明.md`：B2 派生有效态 + R1 仅结构层） |
+| C | `OrgReferencePort.hasMembers` 快照时效、A16 `identityIdOf(userId)` ACL 映射（V2.4 已入册） | ⏳ 转 C 组，Step 4 前 |
+| C | Step 4 前置：`TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、Saga 补偿顺序与幂等、**各上下文 `DomainRuleViolation → HTTP` 映射（含 A20）** | ⏳ Step 4 前 |
 | D | `file-service` / `audit-service` / `config-service` 三个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |

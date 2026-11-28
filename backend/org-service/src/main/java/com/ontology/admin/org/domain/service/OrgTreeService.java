@@ -2,6 +2,7 @@ package com.ontology.admin.org.domain.service;
 
 import com.ontology.admin.common.domain.DomainRuleViolation;
 import com.ontology.admin.org.domain.model.Organization;
+import com.ontology.admin.org.domain.model.shared.EffectiveOrgStatus;
 import com.ontology.admin.org.domain.model.shared.OrgId;
 import com.ontology.admin.org.domain.model.shared.OrgPath;
 
@@ -28,11 +29,19 @@ import java.util.Set;
  * 【防环 O(1)】OrgTreeCycleSpec 用物化路径前缀判定，无需逐层回溯 parentId。
  * 【事件风暴抑制】只有被移动节点发 OrgMoved + OrgTreeChanged，后代仅改路径不发事件，
  *   affectedOrgIds 已把整棵子树纳入合并事实，Permission 据此整体重建快照。
+ *
+ * 【V2.4 / A20 / R1】新增接收 newParentEffective 的 5 参重载：目标父节点若**有效停用**
+ * （自身或祖先链停用），禁止把子树移入（A20 第 5 款修订）。该判定由
+ * OrgEffectiveStatusResolver 只读完成，不改任何聚合 status、不发事件；作用范围仅结构层，
+ * 不影响 A2 / A6 / A14。**原 4 参签名行为完全不变**：不传派生有效态即不启用 R1 判定，
+ * 保证 V2.3 基线与「组织停用业务行为零变更」承诺。
  */
 public final class OrgTreeService {
 
     private final OrgTreeCycleSpec cycleSpec;
     private final OrgSameTenantSpec sameTenantSpec;
+    /** 无状态纯计算领域服务：派生有效态的 R1 前置判定，不依赖仓储与框架 */
+    private final OrgEffectiveStatusResolver effectiveStatusResolver = new OrgEffectiveStatusResolver();
 
     public OrgTreeService(OrgTreeCycleSpec cycleSpec, OrgSameTenantSpec sameTenantSpec) {
         this.cycleSpec = Objects.requireNonNull(cycleSpec);
@@ -44,13 +53,33 @@ public final class OrgTreeService {
     }
 
     /**
-     * @param moving     被移动节点（禁止为根节点；组织树有且仅有一个根）
-     * @param newParent  新父节点（必须同租户、且不在 moving 子树内）
-     * @param subtree    moving 的所有后代（由仓储 findSubtreeByPath(subtreeLikePrefix) 取出，不含 moving 自身）
-     * @param now        事件发生时刻，由 application 显式传入（domain 不读系统时钟）
+     * 兼容 V2.3 签名：与 V2.3 行为完全一致，**不启用** R1 有效停用判定
+     * （本签名无祖先链上下文；Step 4 查询侧应改用 5 参重载）。
      */
     public MoveResult moveSubtree(Organization moving, Organization newParent,
                                   List<Organization> subtree, Instant now) {
+        return doMove(moving, newParent, subtree, null, now);
+    }
+
+    /**
+     * 移动子树（V2.4 重载，本体 A7 / A20 节点合法性 / R1）。
+     *
+     * @param moving             被移动节点（禁止为根节点；组织树有且仅有一个根）
+     * @param newParent          新父节点（必须同租户、且不在 moving 子树内）
+     * @param subtree            moving 的所有后代（由仓储 findSubtreeByPath(subtreeLikePrefix) 取出，不含 moving 自身）
+     * @param newParentEffective 目标父节点沿祖先链 AND 派生的有效状态；
+     *                           传 null 表示不启用 R1 判定（等价于 4 参签名）
+     * @param now                事件发生时刻，由 application 显式传入（domain 不读系统时钟）
+     */
+    public MoveResult moveSubtree(Organization moving, Organization newParent,
+                                  List<Organization> subtree,
+                                  EffectiveOrgStatus newParentEffective, Instant now) {
+        return doMove(moving, newParent, subtree, newParentEffective, now);
+    }
+
+    private MoveResult doMove(Organization moving, Organization newParent,
+                              List<Organization> subtree,
+                              EffectiveOrgStatus newParentEffective, Instant now) {
         Objects.requireNonNull(moving, "moving 不能为空");
         Objects.requireNonNull(now, "now 不能为空");
         // newParent=null 是业务语义「移出树成为新根」，归 A20 唯一根约束，不用 NPE 掩盖领域规则
@@ -70,6 +99,11 @@ public final class OrgTreeService {
         }
         cycleSpec.assertNoCycle(moving, newParent);
         sameTenantSpec.assertSameTenant(moving, newParent);
+
+        // V2.4 / A20 / R1：仅当显式提供派生有效态时执行只读前置判定
+        if (newParentEffective != null) {
+            effectiveStatusResolver.assertCanMoveInto(newParentEffective);
+        }
 
         // 防御脏数据：传入的后代必须真的落在 moving 子树内
         for (Organization d : descendants) {

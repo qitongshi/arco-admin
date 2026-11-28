@@ -6,6 +6,10 @@ import com.ontology.admin.org.domain.model.shared.TenantId;
 /**
  * Org 上下文 ACL 端口（接口在 domain，实现全部在 infrastructure）。
  * 与 auth / permission / tenant 的 Ports 完全独立，跨上下文一律走字符串协议。
+ *
+ * 【V2.4】`effectiveStatus` 由本上下文内的 `orgPath` 祖先链派生，**不跨上下文取数、
+ * 不新增端口**；R1 第③项「禁止向有效停用分支挂载新成员」属于 Auth 上下文职责，
+ * 留待 Step 4 由 Auth ACL 落地（domain 层无成员聚合，本版只定义边界）。
  */
 public final class Ports {
 

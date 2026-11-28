@@ -103,7 +103,7 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 253 class，�
 | 组 | 内容 | 状态 |
 |---|---|---|
 | A | `dict-service` A/B 拍板 | ✅ **本轮闭环（B + X）** |
-| B | **A21（V2.2）与 A20 单父树无环（V2.3）均已闭环**；剩余 `OrgStatus` 值域、停用级联、`Organization` 相关 | ⏳ **V2.4** |
+| B | **A21（V2.2）、A20（V2.3）、组织停用派生有效态 / `OrgStatus` 值域 / A16 主体（V2.4）均已闭环** | ✅ 见 `../08-本体变更单-V2.3至V2.4.md` |
 | C | Step 4 前置依赖：独立 Outbox 事件、ACL 快照时效、A16 基于 `identityId`、三员矩阵细粒度约束、Saga 补偿幂等 | ⏳ Step 4 前 |
 | D | `file-service` / `audit-service` / `config-service` 三个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |

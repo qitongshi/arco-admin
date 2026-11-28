@@ -12,6 +12,11 @@ import java.util.Set;
  * 事件语义在 domain；eventId / traceId / Outbox / RocketMQ SDK 在 infrastructure。
  * 与 auth-service 相同：record 组件 tenantId / occurredAt 自动满足 DomainEvent 同名方法，
  * 其余方法显式实现；identityId 在本上下文统一留空（关联键为 userId，Step 4 ACL 可补 identityIdOf）。
+ *
+ * 【V2.4 落地边界】本体 A16 已把互斥判定主体收紧为 `identityId`（自然人），
+ * 但 `DutyConflictRejected` 等事件载荷仍沿用建模 V2.0 的 `userId` 命名，
+ * **本轮不改事件契约、不新增字段**；Step 4 由 Auth ACL 提供 `identityIdOf(userId)`
+ * 完成映射后统一收紧。组织 `effectiveStatus` 为派生只读值，亦不进入任何事件载荷。
  */
 public final class PermissionEvents {
 

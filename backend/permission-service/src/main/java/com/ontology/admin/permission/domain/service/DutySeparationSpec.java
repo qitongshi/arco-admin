@@ -15,6 +15,13 @@ import java.util.Set;
  * 平台层静态互斥：授予前校验，冲突即拒绝；
  * 租户层动态互斥：允许兼任，但须平台 SEC_ADMIN 审批（单会话单 ActiveDuty 由 auth 侧保证）。
  * 冲突集合通过 conflictDuties() 暴露，供 application 构造 DutyConflictRejected 安全事件。
+ *
+ * 【V2.4 A16 口径 / 落地边界】本体已把互斥判定主体唯一收紧为
+ * `UserIdentity.identityId`（自然人），**`User.userId` 不得作为互斥判定主体**——同一自然人
+ * 在不同租户可持有多个 userId，按 userId 判定会漏掉跨租户兼任。但本类签名仍沿用建模 V2.0 的
+ * `userId` 命名，**本轮不改签名、不改事件契约**：Step 4 由 Auth ACL 提供 `identityIdOf(userId)`
+ * 完成映射后统一收紧，避免本体与实现两套口径、也避免跨上下文半改状态。
+ * 详见 `08-本体变更单-V2.3至V2.4.md` §三。
  */
 public final class DutySeparationSpec {
 

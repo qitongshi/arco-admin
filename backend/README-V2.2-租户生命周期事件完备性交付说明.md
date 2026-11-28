@@ -128,7 +128,8 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 255 class，�
 | A | `dict-service` A/B 拍板（V2.1） | ✅ 已闭环 |
 | B | 待办 2：A21 + `TenantEnabled` / `TenantExpireExtended` | ✅ **本轮闭环** |
 | B | 待办 3：A20 单父树无环 | ✅ **V2.3 已闭环**（`README-V2.3-A20单父树无环公理交付说明.md`） |
-| B | `OrgStatus` 值域、组织停用是否级联子树、快照时效 | ⏳ **V2.4** |
+| B | `OrgStatus` 值域、组织停用是否级联子树 | ✅ **V2.4 已闭环**（`README-V2.4-组织有效停用与A16主体收紧交付说明.md`：`effectiveStatus` 派生只读 + R1 仅结构层） |
+| C | `OrgReferencePort.hasMembers` 快照时效、A16 `identityIdOf(userId)` ACL 映射 | ⏳ 转 C 组，Step 4 前 |
 | C | Step 4 前置：独立 Outbox 事件、ACL 快照时效、A16 基于 `identityId`、三员矩阵细粒度约束、Saga 补偿幂等 | ⏳ Step 4 前 |
 | D | `file-service` / `audit-service` / `config-service` 三个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |

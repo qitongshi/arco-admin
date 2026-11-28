@@ -47,6 +47,10 @@ public final class RoleAssignment extends AggregateRoot<UserId> {
      * A3 / A15 / A16：授予角色。
      * 三员角色必须先过 DutySeparationSpec 前置校验；违反 A16 抛异常，
      * DutyConflictRejected 由 application 捕获后经独立 Outbox 发布（不能挂在被回滚的聚合上）。
+     *
+     * 【V2.4 落地边界】本体 A16 已把互斥判定主体收紧为 `identityId`（自然人），
+     * 但本聚合以 `UserId` 为聚合 ID、`RoleGranted` 载荷沿用 `userId`，**本轮不改签名与事件契约**；
+     * Step 4 由 Auth ACL 提供 `identityIdOf(userId)` 完成映射后统一收紧。
      */
     public void grant(Role role, DutySeparationSpec dutySpec) {
         Objects.requireNonNull(role, "role 不能为空");

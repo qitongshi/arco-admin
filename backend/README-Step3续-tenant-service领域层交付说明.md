@@ -130,7 +130,7 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 255 class，�
 | 序 | 项 | 关键点 |
 |---|---|---|
 | 1 | ✅ **待办 3：A20 单父树无环已由 V2.3 闭环** | `../07-本体变更单-V2.2至V2.3.md`；org / permission axiom 统一改挂 A20，A1/A15/A7/A5 本义保留；编号序列 A1~A21 连续 |
-| 2 | 待办 B 组其余 | `OrgStatus` 值域明确、组织停用是否级联子树（`hasMembers` 快照时效） |
+| 2 | ✅ **待办 4 / 5：组织停用级联语义与 A16 主体已由 V2.4 闭环** | `../08-本体变更单-V2.3至V2.4.md`：`effectiveStatus` 派生只读属性（B2）、`OrgStatus` 值域明确、A16 判定主体收紧到 `identityId`（入册，Step 4 落地映射）；`hasMembers` 快照时效转 C 组 |
 | 3 | 待办 C 组（Step 4 前置） | `TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、A16 基于 `identityId`、Saga 补偿幂等 |
 | 4 | 待办 D 组 | `file-service` / `audit-service` / `config-service` 三个服务 domain |
 | 5 | **Step 4** | 全量 Spring Cloud Alibaba 化；**租户初始化 Saga（唯一 Seata 场景）**；订阅 A21 的 4 个生命周期事件重建 ACL 快照；Gateway A14 复核；Nacos/Sentinel/Seata 配置；达梦 DDL |

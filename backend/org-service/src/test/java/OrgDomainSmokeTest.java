@@ -4,10 +4,12 @@ import com.ontology.admin.org.domain.event.OrgEvents;
 import com.ontology.admin.org.domain.model.Organization;
 import com.ontology.admin.org.domain.model.shared.*;
 import com.ontology.admin.org.domain.service.OrgDeletableSpec;
+import com.ontology.admin.org.domain.service.OrgEffectiveStatusResolver;
 import com.ontology.admin.org.domain.service.OrgTreeService;
 import com.ontology.admin.org.domain.service.Ports;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -15,6 +17,8 @@ import java.util.Set;
  * org-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  * 覆盖 A1 / A4-2 / **A20（单父树无环与物化路径完整性）** / A7 / A15 与建模文档 §4 四条不变量。
  * 【V2.3】原挂 A5 的树约束期望 axiom 全部改为 A20；A1 / A15 / A7 用例不变。
+ * 【V2.4】新增派生有效态（B2）、祖先链完整性、R1 结构层前置判定、
+ * 以及「零状态写入 / 零新增事件 / 无 enable()」的业务行为零变更证据。
  */
 public final class OrgDomainSmokeTest {
 
@@ -29,6 +33,11 @@ public final class OrgDomainSmokeTest {
         testMoveSubtree();
         testCycleAndTenantGuard();
         testEvents();
+        testEffectiveStatusValueObject();
+        testEffectiveStatusResolver();
+        testEffectiveStatusAncestorChain();
+        testR1Boundary();
+        testZeroStateWriteAndNoEnable();
 
         System.out.println("OrgDomainSmokeTest: " + passed + " 项断言全部通过");
     }
@@ -301,7 +310,227 @@ public final class OrgDomainSmokeTest {
                 events.get(1).payload().containsKey("affectedOrgIds"));
     }
 
+    // ---------- V2.4 派生有效态（B2 / A7 / R1） ----------
+
+    /** EffectiveOrgStatus 值对象本身：只读、不可变、AND 派生、reason 三分支 */
+    private static void testEffectiveStatusValueObject() {
+        EffectiveOrgStatus on = EffectiveOrgStatus.enabled();
+        check("enabled() 派生为 ENABLED", on.isEnabled() && !on.isDisabled());
+        check("enabled() 停用祖先列表为空", on.disabledAncestorIds().isEmpty());
+        check("enabled() reason 说明全链启用", on.reason().contains("均为 ENABLED"));
+
+        EffectiveOrgStatus selfOff = EffectiveOrgStatus.ofSelf(OrgStatus.DISABLED);
+        check("ofSelf(DISABLED) 为 DISABLED", selfOff.isDisabled());
+        check("ofSelf 停用祖先列表为空", selfOff.disabledAncestorIds().isEmpty());
+        check("ofSelf reason 区分「自身停用」", selfOff.reason().contains("自身"));
+
+        EffectiveOrgStatus byAncestor = EffectiveOrgStatus.derive(
+                OrgStatus.ENABLED, List.of("O1", "O5"));
+        check("祖先停用 ⇒ 自身 ENABLED 也派生 DISABLED", byAncestor.isDisabled());
+        check("派生记录停用祖先且保持路径顺序",
+                byAncestor.disabledAncestorIds().equals(List.of("O1", "O5")));
+        check("派生 reason 列出祖先链", byAncestor.reason().contains("O1 / O5"));
+
+        check("derive 自身停用 + 无停用祖先 ⇒ DISABLED",
+                EffectiveOrgStatus.derive(OrgStatus.DISABLED, List.of()).isDisabled());
+        check("derive 全链启用 ⇒ ENABLED",
+                EffectiveOrgStatus.derive(OrgStatus.ENABLED, List.of()).isEnabled());
+
+        List<String> mutable = new ArrayList<>(List.of("O1"));
+        EffectiveOrgStatus snapshot = EffectiveOrgStatus.derive(OrgStatus.ENABLED, mutable);
+        mutable.add("O9");
+        check("值对象对祖先列表做防御性拷贝（不可变）",
+                snapshot.disabledAncestorIds().equals(List.of("O1")));
+        check("值对象实现 ValueObject 标记接口",
+                snapshot instanceof com.ontology.admin.common.domain.ValueObject);
+        check("OrgStatus 值域仅 2 态（无 DELETED / 无第三态）",
+                OrgStatus.values().length == 2);
+    }
+
+    /** Resolver：AND 派生、平台哨兵豁免、只读零副作用 */
+    private static void testEffectiveStatusResolver() {
+        OrgEffectiveStatusResolver resolver = new OrgEffectiveStatusResolver();
+        Organization root = node("O1", "T1", "/O1/", OrgStatus.ENABLED);
+        Organization mid = node("O5", "T1", "/O1/O5/", OrgStatus.ENABLED);
+        Organization leaf = node("O12", "T1", "/O1/O5/O12/", OrgStatus.ENABLED);
+
+        EffectiveOrgStatus allOn = resolver.resolve(leaf, List.of(root, mid));
+        check("全链 ENABLED ⇒ 派生 ENABLED", allOn.isEnabled());
+        check("全链启用不记录任何停用祖先", allOn.disabledAncestorIds().isEmpty());
+
+        Organization midOff = node("O5", "T1", "/O1/O5/", OrgStatus.DISABLED);
+        EffectiveOrgStatus cascaded = resolver.resolve(leaf, List.of(root, midOff));
+        check("祖先停用 ⇒ 后代 effectiveStatus=DISABLED（B 的级联观感）", cascaded.isDisabled());
+        check("级联仅记录停用的祖先 O5",
+                cascaded.disabledAncestorIds().equals(List.of("O5")));
+        check("派生不回写后代自身 status（B2 核心）",
+                leaf.status() == OrgStatus.ENABLED);
+        check("派生不修改任何祖先的 status", midOff.status() == OrgStatus.DISABLED);
+
+        Organization bothOff = node("O5", "T1", "/O1/O5/", OrgStatus.DISABLED);
+        Organization rootOff = node("O1", "T1", "/O1/", OrgStatus.DISABLED);
+        check("多个祖先停用按根→父顺序全部记录",
+                resolver.resolve(leaf, List.of(rootOff, bothOff))
+                        .disabledAncestorIds().equals(List.of("O1", "O5")));
+
+        Organization selfOff = node("O12", "T1", "/O1/O5/O12/", OrgStatus.DISABLED);
+        EffectiveOrgStatus selfResult = resolver.resolve(selfOff, List.of(root, mid));
+        check("自身停用 ⇒ DISABLED", selfResult.isDisabled());
+        check("自身停用时停用祖先列表为空（区分自停/连带）",
+                selfResult.disabledAncestorIds().isEmpty());
+
+        check("根节点无祖先链可解析",
+                resolver.resolve(root, List.of()).isEnabled());
+        check("祖先链传 null 等价于空集合",
+                resolver.resolve(root, null).isEnabled());
+
+        Organization sentinel = Organization.platformSentinel();
+        check("平台哨兵恒 ENABLED（A15 豁免）",
+                resolver.resolve(sentinel, List.of()).isEnabled());
+        check("平台哨兵即使传入脏祖先链也豁免校验",
+                resolver.resolve(sentinel, List.of(midOff)).isEnabled());
+
+        // 只读派生：不落库、不发事件、不参与状态流转（R1 语义的可验证部分）
+        check("resolve 不给目标注册任何事件", leaf.peekDomainEvents().isEmpty());
+        check("resolve 不给祖先注册任何事件", midOff.peekDomainEvents().isEmpty());
+        check("resolve 不改变目标 isEnabled()（A2/A6/A14 不受影响）", leaf.isEnabled());
+    }
+
+    /** 祖先链完整性 = 安全边界：缺段/多余/乱序/前缀不符/重复段/跨租户全部按数据损坏拒绝 */
+    private static void testEffectiveStatusAncestorChain() {
+        OrgEffectiveStatusResolver resolver = new OrgEffectiveStatusResolver();
+        Organization root = node("O1", "T1", "/O1/", OrgStatus.ENABLED);
+        Organization mid = node("O5", "T1", "/O1/O5/", OrgStatus.ENABLED);
+        Organization leaf = node("O12", "T1", "/O1/O5/O12/", OrgStatus.ENABLED);
+
+        expectViolation("祖先链缺段 ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf, List.of(root)));
+        expectViolation("祖先链多余段 ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf, List.of(root, mid, leaf)));
+        expectViolation("祖先链乱序 ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf, List.of(mid, root)));
+        expectViolation("祖先路径与目标前缀不符 ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf,
+                        List.of(node("O1", "T1", "/X/", OrgStatus.ENABLED), mid)));
+        expectViolation("祖先 orgPath 深度与序号不符 ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf,
+                        List.of(root, node("O5", "T1", "/O1/O5/O12/O5/", OrgStatus.ENABLED))));
+        expectViolation("祖先跨租户 ⇒ 拒绝(A1)", "A1",
+                () -> resolver.resolve(leaf,
+                        List.of(node("O1", "T2", "/O1/", OrgStatus.ENABLED), mid)));
+        expectViolation("目标路径存在重复段 ⇒ 自环痕迹(A20)", "A20",
+                () -> resolver.resolve(
+                        node("O1", "T1", "/O1/O1/", OrgStatus.ENABLED),
+                        List.of(root)));
+        expectViolation("祖先链含 null ⇒ 数据损坏(A20)", "A20",
+                () -> resolver.resolve(leaf, java.util.Arrays.asList(root, null)));
+    }
+
+    /** R1 仅结构层：禁挂新子 / 禁移入；兼容签名行为零变更 */
+    private static void testR1Boundary() {
+        OrgEffectiveStatusResolver resolver = new OrgEffectiveStatusResolver();
+        EffectiveOrgStatus off = EffectiveOrgStatus.derive(OrgStatus.ENABLED, List.of("O1"));
+        EffectiveOrgStatus on = EffectiveOrgStatus.enabled();
+
+        check("assertCanAttachChild 放行启用态", resolver.assertCanAttachChild(on).isEnabled());
+        check("assertCanMoveInto 放行启用态", resolver.assertCanMoveInto(on).isEnabled());
+        expectViolation("有效停用分支不得挂新子(A20/R1)", "A20",
+                () -> resolver.assertCanAttachChild(off));
+        expectViolation("有效停用分支不得作为移动目标父(A20/R1)", "A20",
+                () -> resolver.assertCanMoveInto(off));
+
+        // createChild 6 参重载：父自身 ENABLED，但祖先链停用 ⇒ 仍禁止挂新子
+        Organization parent = org("O1", "T1", null);
+        Organization child = parent.createChild(new OrgId("O5"), "研发部", 1, null, on, NOW);
+        check("createChild 传入 ENABLED 派生态 ⇒ 放行", child != null);
+        check("createChild 重载不改变原 5 参签名产物路径",
+                "/O1/O5/".equals(child.orgPath().value()));
+        expectViolation("父自身 ENABLED 但祖先停用 ⇒ 仍拒绝挂新子(A20/R1)", "A20",
+                () -> parent.createChild(new OrgId("O6"), "新部", 2, null, off, NOW));
+        check("拒绝后父节点状态未被改写", parent.status() == OrgStatus.ENABLED);
+        check("原 5 参 createChild 签名保持兼容",
+                parent.createChild(new OrgId("O7"), "老签名", 3, null, NOW) != null);
+
+        // moveSubtree 5 参重载：显式传入有效停用态才拦截
+        Organization root = org("M1", "T1", null);
+        Organization src = root.createChild(new OrgId("M5"), "A", 1, null, NOW);
+        Organization dst = root.createChild(new OrgId("M9"), "B", 2, null, NOW);
+        Organization moving = src.createChild(new OrgId("M12"), "移动节点", 1, null, NOW);
+        for (Organization o : List.of(root, src, dst, moving)) {
+            o.pullDomainEvents();
+        }
+        OrgTreeService service = new OrgTreeService();
+        expectViolation("moveSubtree 传入有效停用目标父 ⇒ 拒绝(A20/R1)", "A20",
+                () -> service.moveSubtree(moving, dst, List.of(), off, NOW));
+        check("被拒绝的移动未改写任何路径",
+                "/M1/M5/M12/".equals(moving.orgPath().value()));
+        check("5 参重载传 null ⇒ 与 4 参签名等价（不启用 R1 判定）",
+                service.moveSubtree(moving, dst, List.of(), null, NOW).size() == 1);
+
+        // 4 参兼容签名：V2.3 行为完全不变
+        Organization r2 = org("N1", "T1", null);
+        Organization s2 = r2.createChild(new OrgId("N5"), "A", 1, null, NOW);
+        Organization d2 = r2.createChild(new OrgId("N9"), "B", 2, null, NOW);
+        Organization m2 = s2.createChild(new OrgId("N12"), "移动节点", 1, null, NOW);
+        for (Organization o : List.of(r2, s2, d2, m2)) {
+            o.pullDomainEvents();
+        }
+        OrgTreeService.MoveResult legacy = service.moveSubtree(m2, d2, List.of(), NOW);
+        check("4 参兼容签名仍正常移动（业务行为零变更）",
+                "/N1/N9/N12/".equals(m2.orgPath().value()) && legacy.size() == 1);
+    }
+
+    /** 零状态写入 / 零新增事件 / 无 enable() / 派生字段不落库不进事件 */
+    private static void testZeroStateWriteAndNoEnable() {
+        Organization root = org("Z1", "T1", null);
+        Organization mid = root.createChild(new OrgId("Z5"), "中层", 1, null, NOW);
+        Organization leaf = mid.createChild(new OrgId("Z12"), "叶子", 1, null, NOW);
+        for (Organization o : List.of(root, mid, leaf)) {
+            o.pullDomainEvents();
+        }
+
+        mid.disable(NOW);
+        check("停用只写本节点 status", mid.status() == OrgStatus.DISABLED);
+        check("停用不写子树 status（B2 零写入铁证）", leaf.status() == OrgStatus.ENABLED);
+        check("停用不改根节点 status", root.status() == OrgStatus.ENABLED);
+        check("子树仍可由 Resolver 派生为有效停用",
+                new OrgEffectiveStatusResolver().resolve(leaf, List.of(root, mid)).isDisabled());
+
+        List<DomainEvent> evs = mid.pullDomainEvents();
+        check("禁用仍只发 2 条事件（零新增事件）", evs.size() == 2);
+        check("事件仍为 OrgDisabled + OrgTreeChanged",
+                evs.get(0) instanceof OrgEvents.OrgDisabled
+                        && evs.get(1) instanceof OrgEvents.OrgTreeChanged);
+        OrgEvents.OrgTreeChanged merged = (OrgEvents.OrgTreeChanged) evs.get(1);
+        check("OrgTreeChanged.changeType 仍为 DISABLED", "DISABLED".equals(merged.changeType()));
+        check("affectedOrgIds 仍只含被停用节点（不扩子树）",
+                merged.affectedOrgIds().equals(Set.of("Z5")));
+        boolean payloadClean = evs.stream().noneMatch(e ->
+                e.payload().containsKey("effectiveStatus")
+                        || e.payload().containsKey("disabledAncestorIds"));
+        check("effectiveStatus 不进入任何事件载荷", payloadClean);
+        boolean noEnabledEvent = evs.stream().noneMatch(e ->
+                e.eventType().contains("Enabled"));
+        check("不引入 OrganizationEnabled 事件", noEnabledEvent);
+        check("子树未因祖先停用产生任何事件", leaf.peekDomainEvents().isEmpty());
+
+        boolean hasEnableMethod = java.util.Arrays.stream(
+                        Organization.class.getDeclaredMethods())
+                .anyMatch(m -> m.getName().equals("enable"));
+        check("Organization 不提供 enable() 方法（单向终态）", !hasEnableMethod);
+        boolean hasEffectiveField = java.util.Arrays.stream(
+                        Organization.class.getDeclaredFields())
+                .anyMatch(f -> f.getName().equals("effectiveStatus"));
+        check("effectiveStatus 不作为聚合字段落库（纯派生）", !hasEffectiveField);
+    }
+
     // ---------- 测试基建 ----------
+
+    /** V2.4：构造任意深度 / 任意状态的组织节点，用于祖先链派生测试 */
+    private static Organization node(String id, String tenant, String path, OrgStatus status) {
+        return Organization.restore(new OrgId(id), new TenantId(tenant), null,
+                "组织-" + id, new OrgPath(path), 0, status, null, false, 0L);
+    }
 
     private static Organization org(String id, String tenant, OrgId parent) {
         TenantId t = new TenantId(tenant);

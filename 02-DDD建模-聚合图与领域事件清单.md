@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.3 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.4 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.3》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（**公理 A1~A21，V2.3 补齐 A20 后序列连续**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.4》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（**公理 A1~A21，V2.3 补齐 A20 后序列连续，V2.4 不占新公理号**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -23,6 +23,14 @@
 > **根约束分层写死**——组织树每租户唯一根、菜单树允许多个顶级节点；A5 回归「菜单-权限单一来源」本义，
 > A1/A15/A7/A6 边界不变。**不新增聚合、实体、事件、枚举**。
 > 变更依据见 `07-本体变更单-V2.2至V2.3.md`。
+>
+> V2.3 → V2.4 同步内容（**组织停用派生有效态 + A16 判定主体收紧**）：§4 Org 补派生只读属性
+> `Organization.effectiveStatus`、值对象 `EffectiveOrgStatus`、领域服务 `OrgEffectiveStatusResolver`
+> 与 A20「有效停用节点不得挂新子」判定；`OrgStatus` 值域明确 `{ENABLED, DISABLED}` 单向终态；
+> A7 的 **R1 仅结构层**边界（不影响 A2/A6/A14）写入不变量；§3 Permission 的 `DutySeparationSpec(A16)`
+> 标注判定主体为 `identityId`；事件总表第 9 组标注**零新增事件**、`OrgTreeChanged` 载荷不变。
+> **不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法**。
+> 变更依据见 `08-本体变更单-V2.3至V2.4.md`。
 
 ---
 
@@ -194,9 +202,9 @@ classDiagram
   - `CredentialVerifier`：凭证 + identityStatus（A2）；
   - `TenantSelector`：按 identityId 列可用成员，生成 TenantScope；平台域单独列出(A15)；
   - `PermissionGrantCollector`（端口在 domain，实现在 infrastructure ACL）：Feign 取 permKey 并集，写服务端会话态；缓存 `permVersion:{tenantId}` 用 **Redis INCR 单调懒失效**，不建角色→成员反向索引、不做全量清理；
-  - `DutySeparationSpec`【V2.0 新增】：按 `dutyScope` 分支实现 A16——平台层静态互斥（3 个自然人）、租户层动态互斥（单会话单 ActiveDuty + 兼任审批校验）；**`RoleGranted` 前置校验**，冲突则发 `DutyConflictRejected`；
+  - `DutySeparationSpec`【V2.0 新增 / V2.4 收紧判定主体】：按 `dutyScope` 分支实现 A16——平台层静态互斥（3 个自然人）、租户层动态互斥（单会话单 ActiveDuty + 兼任审批校验）；**互斥判定主体唯一为 `identityId`**，禁止用 `userId` 判定跨租户兼任；**`RoleGranted` 前置校验**，冲突则发 `DutyConflictRejected`；
   - `SessionValiditySpec`【V2.0 新增】：A14 每次请求复核（identity / 成员 / 租户 / activeDuty / permVersion）。
-- **规约清单**：`IdentityContactUniqueSpec`(A13)、`CredentialValidSpec`、`IdentityActiveSpec`、`MemberActiveSpec`、`LockExpiredSpec`、`UsernameUniqueInTenantSpec`、`MemberOrgTenantMatchSpec`(A1)、`DutySeparationSpec`(A16)、`SessionValiditySpec`(A14)。
+- **规约清单**：`IdentityContactUniqueSpec`(A13)、`CredentialValidSpec`、`IdentityActiveSpec`、`MemberActiveSpec`、`LockExpiredSpec`、`UsernameUniqueInTenantSpec`、`MemberOrgTenantMatchSpec`(A1)、`DutySeparationSpec`(A16，判定主体 `identityId`)、`SessionValiditySpec`(A14)。
 - **仓储接口（domain 层，只定义不实现）**
   - `UserIdentityRepository`：`findByEmail` / `findByMobile` / `findById` / `save`
   - `UserRepository`：`findByIdentityId` / `findByTenantAndUsername` / `findByTenantAndId` / `save`
@@ -418,14 +426,14 @@ classDiagram
 | `RolePermissionAssigned` | 角色勾选权限 | roleId, tenantId, permKeys[] | Auth `permVersion` INCR；Audit |
 | `RoleGranted` | 授权给成员（**经 DutySeparationSpec 前置校验**） | userId, tenantId, roleIds[] | Auth INCR permVersion + 会话态重算；Audit |
 | `RoleRevoked` | 取消角色 | userId, tenantId, roleIds[] | 同上（A14 保证撤销零延迟） |
-| `DutyConflictRejected`【V2.0 新增】 | A16 互斥校验拒绝 | userId, tenantId, dutyScope, conflictDuties[] | Audit（安全事件，高优先级） |
+| `DutyConflictRejected`【V2.0 新增】 | A16 互斥校验拒绝 | userId, tenantId, dutyScope, conflictDuties[] | Audit（安全事件，高优先级）※ V2.4 本体已收紧判定主体为 `identityId`，事件载荷暂沿用 `userId`（Step 4 由 Auth ACL 补 `identityIdOf(userId)` 后统一，不改本轮契约） |
 | `DataScopeChanged` | dataScope 变化 | roleId, tenantId, dataScope, customOrgIds? | DataScopeResolver 快照失效；Audit |
 | `PermissionCreated` / `PermissionDeleted` | 权限项维护 | permissionId, permKey | 菜单派生校验；Audit |
 | `MenuTreeChanged` | 菜单结构调整 | tenantId, menuIds[] | 前端菜单缓存失效；Audit（**结构约束归 A20**；结构调整不改变 A3/A5 鉴权口径） |
 
 ---
 
-### 4. 组织上下文 Org
+### 4. 组织上下文 Org（V2.4：派生有效态）
 
 ```mermaid
 classDiagram
@@ -437,7 +445,9 @@ classDiagram
     +orgName: String
     +orgPath: OrgPath
     +status: OrgStatus
+    +effectiveStatus: derived
     +createRoot(tenantId)
+    +createChild(parentEffective)
     +moveTo(newParentId)
     +disable()
   }
@@ -447,17 +457,32 @@ classDiagram
     +contains(other)
     +rebase(oldParentPath, newParentPath)
   }
+  class EffectiveOrgStatus {
+    <<ValueObject 派生只读>>
+    +status: OrgStatus
+    +disabledAncestorIds: List~String~
+  }
+  class OrgEffectiveStatusResolver {
+    <<DomainService>>
+    +resolve(target, ancestors)
+    +assertCanAttachChild(parentEffective)
+  }
   Organization *-- OrgPath
+  Organization ..> EffectiveOrgStatus
+  OrgEffectiveStatusResolver ..> EffectiveOrgStatus
 ```
 
 | 项 | 内容 |
 |---|---|
-| 值对象 | OrgPath（物化路径，唯一索引，`LIKE '/1/5/%'` 子树查询；达梦兼容见本体 §第二部分4） |
-| 规约 | **`OrgTreeCycleSpec`(A20 单父树防环 / 唯一根)**、`OrgDeletableSpec`(A7)、`OrgSameTenantSpec`(A1 同租户) |
-| 仓储 | `OrganizationRepository`：`findTreeByTenant` / `findSubtreeByPath` / `findById` / `save`（**子树查询 `LIKE ? ESCAPE '\'`，A20 路径完整性**） |
-| 不变量 | **A20**：单父、无环、每租户唯一根、禁止 `newParent=null` 成为新根、根组织不得移动、`OrgPath` 段合法且 `rebase()` 前缀一致；`createRoot()` 为租户初始化 Saga 的第一步（P1-4）；移动节点 = 改 parentId + 重算子树 orgPath，单事务完成；PLATFORM 域根组织取 `PLATFORM_ORG` 哨兵 |
+| 值对象 | OrgPath（物化路径，唯一索引，`LIKE '/1/5/%'` 子树查询；达梦兼容见本体 §第二部分4）；**`EffectiveOrgStatus`（V2.4 派生只读，不落库 / 不发事件 / 不参与状态流转）** |
+| 规约 / 领域服务 | **`OrgTreeCycleSpec`(A20 单父树防环 / 唯一根)**、`OrgDeletableSpec`(A7)、`OrgSameTenantSpec`(A1 同租户)、**`OrgEffectiveStatusResolver`(A7/A20：祖先链完整性校验 + AND 派生 + R1 结构层前置判定)** |
+| 仓储 | `OrganizationRepository`：`findTreeByTenant` / `findSubtreeByPath` / `findById` / `save`（**子树查询 `LIKE ? ESCAPE '\'`，A20 路径完整性**）；**V2.4 不新增端口**，祖先链由 `findTreeByTenant` 结果按 `orgPath` 段筛选后传入 Resolver |
+| 不变量 | **A20**：单父、无环、每租户唯一根、禁止 `newParent=null` 成为新根、根组织不得移动、`OrgPath` 段合法且 `rebase()` 前缀一致；`createRoot()` 为租户初始化 Saga 的第一步（P1-4）；移动节点 = 改 parentId + 重算子树 orgPath，单事务完成；PLATFORM 域根组织取 `PLATFORM_ORG` 哨兵；**有效停用节点不得挂载新子节点、不得作为子树移动目标父节点（V2.4）** |
+| **A7 派生规则（V2.4）** | `effectiveStatus` = 本节点 `status` ∧ 沿 `orgPath` 段顺序全部祖先 `status`（AND）；`orgPath` 段（除末段自身）必须与传入祖先集合逐一对应且同租户，否则按**数据损坏**拒绝（A20 / A1）；平台哨兵恒 `ENABLED`（A15 豁免）。`status` 值域 `{ENABLED, DISABLED}`、单向终态、无 `enable()`、无 `DELETED` 态 |
+| **R1 边界（V2.4）** | `effectiveStatus = DISABLED` 只约束 ① 禁止在该分支挂新子组织 ② 树灰显 ③ 禁止挂载新成员（Step 4 Auth ACL）；**不影响 A2 登录 / A6 `DEPT`·`DEPT_AND_CHILD` 数据范围 / A14 会话复核**。停用只改本节点 `status`，**禁止写入子树 `status`**，不发子树事件 |
 
 **领域事件**：`OrgCreated`（含 rootOrgId）、`OrgMoved`、`OrgDisabled`、`OrgTreeChanged`（合并事实，Permission 消费重建快照 → DataScopeResolver 失效）。
+**V2.4 零新增事件**：`disable()` 仍发 `OrgDisabled` + `OrgTreeChanged(DISABLED)`，`affectedOrgIds` 仍只含被停用节点；不引入 `OrganizationEnabled`、不扩子树事件、不改载荷语义。
 
 ---
 
@@ -626,7 +651,7 @@ classDiagram
 | 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / **TenantEnabled** / TenantExpired / **TenantExpireExtended** / PackageChanged | Tenant | 异步 | 全局 ACL 快照、Permission、Auth、Audit | 是 |
 | 7 | RolePermissionAssigned / RoleGranted / RoleRevoked / **DutyConflictRejected** / DataScopeChanged | Permission | 异步 | Auth(permVersion INCR)、DataScopeResolver、Audit | 是 |
 | 8 | PermissionCreated / PermissionDeleted / MenuTreeChanged | Permission | 异步 | 前端展示、Audit | 是 |
-| 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged | Org | 异步 | Permission 组织快照、前端、Audit | 是 |
+| 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged（**V2.4 零新增事件，载荷语义不变**） | Org | 异步 | Permission 组织快照（仅拓扑）、前端树灰显、Audit | 是 |
 | 10 | DictionaryTypeCreated / DictionaryItemAdded / DictionaryItemDisabled / **DictionaryItemEnabled** / DictionaryChanged | Dictionary | 异步 | 前端字典缓存、Audit | 是 |
 | 11 | FileUploaded / FileDeleted | File | 异步 | 存储清理、Audit | 是 |
 | 12 | ConfigChanged | Config | 异步 | 各上下文快照、Audit | 是 |
