@@ -28,7 +28,8 @@ import java.util.Set;
  * audit-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
  * 覆盖本体 A1 / A8（脱敏 + append-only）/ A17（独占读 + 防监守自盗）与建模 §7
- * 全部不变量，并重点用反射把【裁决 4=A：终止型事实】的三条结构性保证钉死：
+ * 全部不变量；**V2.5 / C01=B 起，A17 读范围按 A15 优先收紧**（平台审计员仅读 PLATFORM 域）。
+ * 并重点用反射把【裁决 4=A：终止型事实】的三条结构性保证钉死：
  *  ① AuditLogAccessed 不实现 DomainEvent；
  *  ② 两个日志聚合全程不产生可订阅事件；
  *  ③ 两个仓储只暴露 append、聚合无变更方法。
@@ -80,6 +81,7 @@ public final class AuditDomainSmokeTest {
         check("RawRequest：原始值保持", "password=abc".equals(raw.requestParams()));
         check("RawRequest：是 ValueObject", raw instanceof com.ontology.admin.common.domain.ValueObject);
 
+        // 值对象字段透传测试：此处只构造上下文，不经过 AuditReadPermissionSpec 鉴权
         AuditReadContext ctx = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1");
         check("AuditReadContext：duty", "AUDIT_ADMIN".equals(ctx.requesterDuty()));
         check("AuditReadContext：scope", "PLATFORM".equals(ctx.dutyScope()));
@@ -188,20 +190,28 @@ public final class AuditDomainSmokeTest {
     private static void testA17ReadPermission() {
         AuditReadPermissionSpec spec = new AuditReadPermissionSpec();
 
-        check("A17：平台审计员读真实租户日志放行", spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
-        check("A17：平台审计员读全平台哨兵放行", spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
+        // V2.5 / C01=B：A15 优先，平台审计员不得读任何真实租户日志
+        check("A17：平台审计员读真实租户日志拒绝（A15 优先）",
+                !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
+        check("A17：平台审计员读另一真实租户日志同样拒绝",
+                !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t2")));
+        check("A17：平台审计员读 PLATFORM 哨兵域日志放行",
+                spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
         check("A17：租户审计员读本租户放行", spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "t1")));
         check("A17：租户审计员读他租户拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "t2")));
-        check("A17：SYS_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "t1")));
+        check("A17：租户审计员读 PLATFORM 域拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "PLATFORM")));
+        check("A17：SYS_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
         check("A17：SEC_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SEC_ADMIN", "TENANT", "t1", "t1")));
         check("A17：平台域冒充租户审计员拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "PLATFORM", "PLATFORM")));
         check("A17：未知 scope 拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "WEIRD", "t1", "t1")));
         check("A17：null 上下文拒绝", !spec.isSatisfiedBy(null));
 
-        check("A17：assertPermitted 放行平台审计员", safe(() ->
-                spec.assertPermitted(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1"))));
+        check("A17：assertPermitted 放行平台审计员读 PLATFORM 域", safe(() ->
+                spec.assertPermitted(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"))));
+        expectViolation("A17：assertPermitted 拒绝平台审计员读真实租户（A15 优先）", "A17",
+                () -> spec.assertPermitted(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
         expectViolation("A17：assertPermitted 拒绝 SYS_ADMIN", "A17",
-                () -> spec.assertPermitted(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "t1")));
+                () -> spec.assertPermitted(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
         expectViolation("A17：assertPermitted 拒绝租户越界", "A17",
                 () -> spec.assertPermitted(ctx("AUDIT_ADMIN", "TENANT", "t1", "t2")));
         expectViolation("A17：assertPermitted 拒绝冒充", "A17",
@@ -227,6 +237,8 @@ public final class AuditDomainSmokeTest {
         check("裁决A：无 registerEvent 痕迹（事实不是聚合）",
                 !AggregateRoot.class.isAssignableFrom(AuditLogAccessed.class));
 
+        // 测试夹具直接构造终止型事实（不经鉴权），用于验证 record 字段透传；
+        // 真实查询路径的合法 target 已由 testAccessTraceLoop 用 PLATFORM 域钉住。
         AuditLogAccessed fact = fact("F-1");
         check("事实：logId", "F-1".equals(fact.logId()));
         check("事实：identityId", "id-1".equals(fact.identityId()));
@@ -243,7 +255,8 @@ public final class AuditDomainSmokeTest {
 
     private static void testAccessTraceLoop() {
         AuditQueryService svc = auditQueryService();
-        AuditReadContext ok = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1");
+        // V2.5：合法的平台侧查询上下文 = 读 PLATFORM 哨兵域自身日志
+        AuditReadContext ok = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM");
         RawRequest cond = new RawRequest("/api/logs", "GET", "password=abc", "1.2.3.4", "UA", "CN");
 
         AuditLogAccessed fact = svc.query("F-9", ok, cond, "audit", "query", "SUCCESS", 12L, NOW);
@@ -252,7 +265,7 @@ public final class AuditDomainSmokeTest {
         check("留痕：URI 按策略保留", "/api/logs".equals(fact.request().requestUri()));
         check("留痕：costMs 透传", 12L == fact.costMs());
         check("留痕：scope 透传", "PLATFORM".equals(fact.dutyScope()));
-        check("留痕：target 透传", "t1".equals(fact.targetTenantId()));
+        check("留痕：target 透传", "PLATFORM".equals(fact.targetTenantId()));
         check("留痕：读取者 tenant 透传", "PLATFORM".equals(fact.tenantId()));
         // 编译期已证明：AuditLogAccessed 是 final record 且不实现 DomainEvent，
         // Java 甚至不允许写 `fact instanceof DomainEvent`（不兼容类型转换）。此处用反射复核。
@@ -272,14 +285,19 @@ public final class AuditDomainSmokeTest {
 
         // A17 失败 → 不产生事实、不产生日志
         expectViolation("留痕：SYS_ADMIN 查询被拒且不产事实", "A17", () ->
-                svc.query("F-10", ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "t1"),
+                svc.query("F-10", ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"),
+                        cond, "audit", "query", "SUCCESS", 1L, NOW));
+        expectViolation("留痕：平台审计员读真实租户被拒且不产事实（A15 优先）", "A17", () ->
+                svc.query("F-10b", ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1"),
                         cond, "audit", "query", "SUCCESS", 1L, NOW));
         expectViolation("留痕：租户越界查询被拒", "A17", () ->
                 svc.query("F-11", ctx("AUDIT_ADMIN", "TENANT", "t1", "t2"),
                         cond, "audit", "query", "SUCCESS", 1L, NOW));
 
-        check("留痕：assertCanRead 放行平台审计员", safe(() ->
-                svc.assertCanRead(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1"))));
+        check("留痕：assertCanRead 放行平台审计员读 PLATFORM 域", safe(() ->
+                svc.assertCanRead(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"))));
+        expectViolation("留痕：assertCanRead 拒绝平台审计员读真实租户", "A17", () ->
+                svc.assertCanRead(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
         expectViolation("留痕：assertCanRead 拒绝 SEC_ADMIN", "A17", () ->
                 svc.assertCanRead(ctx("SEC_ADMIN", "TENANT", "t1", "t1")));
         expectParam("留痕：空 accessLogId 拒绝", () ->

@@ -148,7 +148,13 @@ domain 层仍然必须有它，是因为 A17 是领域规则（鉴权不能外�
 **不违反裁决 1「运维取值外置」**。
 
 判定三分支：非 `AUDIT_ADMIN` 一律拒绝（SYS/SEC 零读权限）；
-`dutyScope=PLATFORM` 读全平台；`dutyScope=TENANT` 仅本租户，且平台域不得冒充租户审计员。
+`dutyScope=PLATFORM` **仅读 `PLATFORM` 哨兵域自身日志、不得读任何真实租户日志**；
+`dutyScope=TENANT` 仅本租户，且平台域不得冒充租户审计员。
+
+> **V2.5 刷新**：本段原写「`dutyScope=PLATFORM` 读全平台」，是 V2.4 按 A17 字面落地的当时口径。
+> C01 由用户裁决方案 **B（A15 优先）** 后，本体 A15 补限定词「审计日志属隔离约束范围、A17 不构成豁免通道」、
+> A17 收紧读范围，本规约第②支与冒烟测试同步收紧。详见 `../10-本体变更单-V2.4至V2.5.md`
+> 与 `README-V2.5-A17收紧与A15边界交付说明.md`。
 `requesterDuty` / `dutyScope` 的**取值来源**（A16 `identityIdOf(userId)` 映射、会话态 `ActiveDuty`）
 属 C 组 Step 4 前置待办，由 application 解析后写入 `AuditReadContext`，本轮不提前裁决、不开端口。
 
@@ -168,7 +174,7 @@ domain 层仍然必须有它，是因为 A17 是领域规则（鉴权不能外�
 
 | # | 事项 | 现状 | 建议 |
 |---|---|---|---|
-| Q1 | **A17 与 A15 的边界**：A17「平台审计员读全平台」vs A15「PLATFORM 域成员不得访问任何真实租户业务数据」 | 本版按 **A17 字面**放行平台审计员读任意租户日志，未自行消除张力 | 若业务要求平台审计员也受 A15 限制，需**升本体**明确，不在代码里悄悄收紧 |
+| Q1 | **A17 与 A15 的边界**：A17「平台审计员读全平台」vs A15「PLATFORM 域成员不得访问任何真实租户业务数据」 | ✅ **已裁决 B（A15 优先），V2.5 已闭环**：A15 补限定词、A17 收紧为「平台审计员仅读 PLATFORM 哨兵域自身日志」，规约与测试同步收紧 | 见 `../10-本体变更单-V2.4至V2.5.md`；跨租户追溯能力缺失已入册为已接受取舍，不自行补流程 |
 | Q2 | **事件总表第 13 组「异步 / 幂等 是」与终止型事实的口径张力** | 代码定为不广播；文档原文未改（裁决 1 零改动） | 下次本体 / 建模升版时补注「终止型 / 不广播」，或单独拍板是否改文档 |
 | Q3 | **`requesterDuty` / `dutyScope` 来源**（A16 `identityIdOf` 映射、会话态） | application 传入字符串，domain 不假设 | 纳入 C 组 Step 4 前置清单 |
 | Q4 | `resultStatus` / `loginType` / `module` / `operation` / `activeDuty` 值域 | 本体未定义为受控枚举，按自由非空字符串处理 | 如需约束按裁决 1 模式补端口 / 字典，不进本体、不硬编码 |
@@ -177,8 +183,8 @@ domain 层仍然必须有它，是因为 A17 是领域规则（鉴权不能外�
 | Q7 | **`costMs` 非负** | 技术约束（本体未定义）按 A8 拒绝负值 | 若本体要求允许未知耗时（-1 哨兵）需另行升版 |
 
 > `config-service` Q1~Q4、`file-service` Q1~Q5 未被 D 组改动，仍挂 C 组。
-> 本轮 Q1~Q7 都不是新增本体概念，故未升版；若将来需要改本体，
-> 再按「本体 → DDD 模型 → 代码」顺序单独走一轮。
+> **V2.5 刷新**：Q1 已由本体变更单闭环（属**公理条文修订**，故升版 V2.5，非新增概念）；
+> Q2~Q7 仍挂 C 组 Step 4 前置清单，逐项按「本体 → DDD 模型 → 代码」处理。
 
 ---
 
@@ -220,7 +226,7 @@ A8 append-only 契约守卫 ~40、A17 独占读全分支 ~16、终止型事实 ~
 
 | 组 | 内容 | 状态 |
 |---|---|---|
-| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q1~Q4、file Q1~Q5、**audit Q1~Q7** | ⏳ Step 4 前 |
+| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q1~Q4、file Q1~Q5、**audit Q2~Q7（Q1 已由 V2.5 闭环）** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
 | D | `config-service` / `file-service` / **`audit-service`（本轮）** | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（非真实待办） | ⏳ |
