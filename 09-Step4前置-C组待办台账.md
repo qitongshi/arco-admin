@@ -1,0 +1,104 @@
+# Step 4 前置 —— C 组待办台账（本体 V2.4 / Step 3 收官）
+
+> 生成时间：2026-11-29
+> 触发：第 5 项决策用户选 **A（进入 Step 4，先清 C 组）**，暂不走 B（补 7 服务三层贯通）与 C（直接落运行时骨架）。
+> 性质：**只读盘查 + 收敛登记**。本文件**不含任何业务裁决**，不改本体、不改建模、不改代码、不新增概念。
+> 权威声明：本台账是 C / C′ 组待办的**唯一权威清单**；散落在历史交付说明 / 变更单中的 C 组行均为**来源留痕**，不重复维护、不再逐份刷新，避免待办扫描误命中。
+> 当前基线：本地 `5980bf7`，工作区干净，领先 `origin/main` 13 个提交，**未 push**。
+
+---
+
+## 一、C 组从哪来（合并去重）
+
+C 组并非单一清单，而是「Step 4 前置依赖」在历次交付中逐条登记、又被顺延多次的集合：
+
+| 来源 | 登记内容 |
+|---|---|
+| `backend/README-Step3续-三层交付说明.md` §六 | 12 项生产适配器替换点；§三 异常→HTTP 映射表 |
+| `backend/README-Step3续-tenant-service领域层交付说明.md` §五 | 独立 Outbox、Saga 补偿顺序与幂等、A16 `identityIdOf` |
+| `backend/README-Step3续-permission-service领域层交付说明.md` §五 | A16 判定主体、`DutyConflictRejected` 独立发布、三员矩阵细粒度约束 |
+| `backend/README-Step3续-org-service领域层交付说明.md` §五 | `OrgReferencePort.hasMembers` 快照时效 |
+| `backend/README-Step3续-dict-service领域层交付说明.md` §四 | `isReferenced` 必须走 OHS 开放接口，**不得**改事件快照（已裁决，属约束非待办） |
+| `backend/README-Step3续-config-service领域层交付说明.md` §五 | Q1~Q4（幂等 / 租户归属 / 隔离落地层 / configKey 目录） |
+| `backend/README-Step3续-file-service领域层交付说明.md` §五 | Q1~Q5（幂等 / 0 字节 / bizModule / 调用上下文 / 配额与快照） |
+| `backend/README-Step3续-audit-service领域层交付说明.md` §五 | Q1~Q7（A17×A15 / 文档口径 / 调用上下文 / 值域 / 只读投影 / 审计术语 / costMs） |
+| `07-本体变更单-V2.2至V2.3.md` §八、`README-V2.3` §四 | A20 的 `DomainRuleViolation → HTTP` 统一（本阶段仍为 400 `DOMAIN_A20`） |
+| `08-本体变更单-V2.3至V2.4.md` §七、`README-V2.4` §五 | C 组汇总行；C′：R1 第③项由 Step 4 Auth ACL 落地；查询侧收敛到 5 参重载 |
+
+去重后共 **19 项**，按「是否需要用户拍板」分三层：
+
+| 层 | 含义 | 项数 | 处置方式 |
+|---|---|---|---|
+| **L0** | 本体 / 业务语义疑问，改了会影响领域行为或需升本体 | 5 | **逐项拍板**（项目规则：边界模糊业务优先提出本体公理疑问，不自行假设） |
+| **L1** | 跨上下文统一机制，一个决策解多处 | 5 | **逐项拍板**（技术取舍，给利弊与倾向） |
+| **L2** | 已有裁决口径的 Step 4 实现清单 | 9 | 按已裁决架构主张执行，**不再逐项问** |
+
+---
+
+## 二、L0 · 本体 / 业务语义裁决（5 项，全部 ⏳ 待拍板）
+
+| 编号 | 事项 | 来源 | 为何必须先拍板 |
+|---|---|---|---|
+| **C01** | **A17 与 A15 的张力**：A17「平台审计员读全平台」vs A15「PLATFORM 域成员不得访问任何真实租户业务数据」 | audit Q1 | 安全级语义。现代码按 A17 字面放行，交付说明明确「未自行消除张力，若业务要求收紧须升本体，不在代码里悄悄改」 |
+| **C02** | **写操作幂等口径**：`configValue` 重复写是否发事件、`markDeleted` 重复调用是否算新事实 | config Q1 + file Q1（合并） | 决定「每次写是否一等事实」这一领域通则，影响 `ConfigChanged` / `FileDeleted` 的事件语义与消费端幂等设计 |
+| **C03** | **「终止型事实」在事件总表的文档口径**：第 13 组仍写「异步 / 幂等 是」，但 `AuditLogAccessed` 已裁决为不实现 `DomainEvent`、不广播、不进 Outbox | audit Q2 | 文档与代码口径不一致；补注还是改事件表属建模文档级决策，不自行改 |
+| **C04** | **`SystemConfig` 是否持久化租户归属**：本体无 `tenantId` 属性，现靠查询上下文承载 | config Q2 | 若要持久化必须**先升本体**（新增 DataProperty）→ 改建模 → 改代码，不能只在库表加字段 |
+| **C05** | **值域边界**：0 字节文件是否允许；`costMs` 未知耗时是否允许 -1 哨兵 | file Q2 + audit Q7（合并） | 现 `FileSize` 拒绝负值但放行 0；`costMs` 按 A8 拒绝负值。属技术约束还是本体值域，须定口径 |
+
+---
+
+## 三、L1 · 跨上下文统一机制（5 项，全部 ⏳ 待拍板）
+
+| 编号 | 事项 | 来源 | 影响面 |
+|---|---|---|---|
+| **C06** | **ACL 快照时效统一策略**：`OrgReferencePort.hasMembers` 快照、`TenantStatusPort` 本地快照、file 配额快照用同一套刷新口径 | org §五3 / tenant §五1 / file Q5 / V2.3 §八 | 决定高优先级事件通道 vs 删除前实时 Feign 复核；4 处共用，分开定必然不一致。注意字典 `isReferenced` 已裁决**必须 OHS 实时查**，不纳入快照口径 |
+| **C07** | **A16 `identityIdOf(userId)` 映射落点**：V2.4 已把互斥判定主体收紧到 `identityId` 并入条文，Step 4 需定 ACL 映射由谁提供 | V2.4 条文 / permission §五2 / tenant §五5 | 三员互斥从「租户内成员维度」升到「自然人维度」，映射失败时的兜底策略须定 |
+| **C08** | **调用上下文协议**：`requesterDuty` / `dutyScope` / `requesterTenantId` 从会话态还是 application 显式传入 | audit Q3 / file Q4 | domain 一律收字符串、不假设来源；Step 4 需定唯一注入通道，否则各服务各写一套 |
+| **C09** | **跨真实租户 A1 兜底落地层**：查询上下文、ACL 适配器还是网关 | config Q3 / file Q4 | 与 C08 同源但职责不同：一个是「谁在调用」，一个是「隔离在哪一层兜底」 |
+| **C10** | **`DomainRuleViolation → HTTP` 统一映射表**：A20 是否升 409、A18 / A19 / A21 是否同步、8 个上下文各建 `@RestControllerAdvice` 还是共享内核 | V2.3 §八 / 08 §七 / 三层 §三 | 现 auth 侧 A1/A15/A16/A17→403、A11/A13→409、其它→400；A20 仍 400。只给 A20 加 409 会造成同表口径不一致 |
+
+---
+
+## 四、L2 · Step 4 实现清单（9 项，按已裁决主张执行）
+
+| 编号 | 事项 | 已裁决口径 / 来源 |
+|---|---|---|
+| **C11** | 独立 Outbox 发布 `TenantInitFailed` / `DutyConflictRejected`（Saga 失败、A16 拒绝时事务回滚会吞掉聚合事件） | tenant §五2 / permission §五3；`AuditLogAccessed` **不广播、不进 Outbox**（D 组裁决 A） |
+| **C12** | Saga 补偿倒序（履职身份 → 三员角色 → 根组织 → Tenant）+ 补偿幂等 + 到期任务幂等 | tenant §五3 / §五4；`Tenant.isInitFailed()` 已就绪 |
+| **C13** | 三员矩阵细粒度约束用策略配置实现，不硬编码 `permKey` 命名 | permission §五4；D 组裁决 1「运维级取值不进本体」 |
+| **C14** | 只读查询投影与查询仓储（读写分离，domain 不含查询契约），A17 鉴权复用 `AuditReadPermissionSpec` | audit Q5 |
+| **C15** | 运维级取值注入：`configKey` 目录、配额键名 / 全局上限 / 组合规则、`bizModule` 命名、审计术语与值域、字典值域 | config Q4 / file Q3·Q5 / audit Q4·Q6；D 组裁决 1 + 裁决 2 |
+| **C16** | 查询侧收敛到 5 参 `moveSubtree` / 6 参 `createChild` 重载，使 R1 有效停用判定真正生效 | V2.4 §五；代码已备好重载，**原 4 参 / 5 参签名行为不变**，当前测试仍走旧签名 |
+| **C17** | C′：R1 第③项「禁止向有效停用分支挂载新成员」由 Step 4 Auth ACL 落地 | 08 §七；domain 层无成员聚合，V2.4 只定义边界 |
+| **C18** | 12 项生产适配器替换：MyBatis-Plus 仓储、Redis 会话 / permVersion、BCrypt、Feign ACL、RocketMQ Outbox、JWT 薄契约、`@Configuration` 装配、`@RestController` | 三层交付说明 §六；接口签名不变、业务代码零改动 |
+| **C19** | 全量 Spring Cloud Alibaba 化：Nacos / Sentinel / Seata Saga / Gateway A14 复核链、OpenAPI、MySQL + 达梦 DDL 兼容验证 | 项目五阶段法 Step 4；`README-Step3-领域层交付说明.md` §七 |
+
+---
+
+## 五、处置顺序与纪律
+
+1. **顺序**：L0（逐项）→ L1（逐项）→ L2（批量）。按用户「一项一项来」的习惯，每轮只提**一项**决策，给选项、利弊与倾向，等拍板后再动笔。
+2. **每项裁决仍走「本体 → DDD 模型 → 代码」**：L0 中若需新增 / 修改本体定义，从 **V2.5** 起升版，新公理号从 **A22** 顺延（V2.4 未占号）。
+3. **不改历史留痕**：本台账为唯一权威源，历史文档中的 C 组行不再逐份刷新。
+4. **提交纪律**：每次变更一次本地 commit；**不 push**。推送条件不变 —— 待办清零 + 解决 GitHub 写权限。
+5. **本轮零业务裁决**：以上 19 项状态均为「登记」，没有一项被提前拍板。
+
+---
+
+## 六、组外状态（不在 C 组范围）
+
+| 组 | 内容 | 状态 |
+|---|---|---|
+| B | `OrgStatus` 值域、组织停用级联语义、`hasMembers` 快照时效 | 前两项 V2.4 已闭环；快照时效已并入 C06 |
+| D | `config-service` / `file-service` / `audit-service` domain | ✅ 已全部闭环，Step 3 八上下文 domain 收官 |
+| E | 历史留痕清理（三层 §八、`03-进度审计报告.md`） | 非真实待办 |
+| — | GitHub 推送 | ⏸ 未执行（待办清零 + 写权限） |
+
+---
+
+## 七、本轮验证
+
+- 纯文档盘查，**未改动任何 `.java` / `pom.xml` / 本体 / 建模文档**，故不重复执行编译与冒烟测试。
+- 代码基线仍为 Step 3 收官结果：`javac --release 17 -Xlint:all` main 194 文件 → 313 class、test 9 文件 → 33 class，0 error / 0 warning；九套冒烟测试合计 1094 项断言全过；`mvn compile EXIT=0`（10 POM / 9 模块）；零框架 / 跨上下文 / 外部 import；`implements DomainEvent` 0、`registerEvent(` 0。
+- 只读复核：`OrgTreeService` 4 参 / 5 参重载并存且旧签名路径不变（C16 属实）；`AuditLogAccessed` 未实现 `DomainEvent`（C11 属实）。
+- 工作区核验：`git status --short` 干净（本文件为唯一新增）。
