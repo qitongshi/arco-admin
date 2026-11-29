@@ -92,6 +92,12 @@ public final class PermissionEvents {
      * A16 互斥校验拒绝（安全事件，Audit 高优先级订阅）。
      * 注意：该事件不能挂在被回滚的聚合上，由 application 捕获 A16 异常后经独立 Outbox 发布。
      */
+    /**
+     * 【V2.8 / C07 · A16 补充款】映射不可用导致授权被拒时，由 application 经**独立 Outbox** 发布本事件
+     * 留痕：`conflictDuties` 为**空集**（不是真实冲突，而是「映射不可用」），配合 A16 异常码表达。
+     * **载荷字段不变**（仍 `userId / dutyScope / conflictDuties`），不新增 `reason` 字段；
+     * 既有「A16 真实冲突」场景仍传真实冲突集合，两条语义由集合是否为空区分，写入运维手册。
+     */
     public record DutyConflictRejected(
             String userId,
             String tenantId,

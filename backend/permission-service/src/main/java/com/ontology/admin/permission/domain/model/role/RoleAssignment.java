@@ -51,6 +51,10 @@ public final class RoleAssignment extends AggregateRoot<UserId> {
      * 【V2.4 落地边界】本体 A16 已把互斥判定主体收紧为 `identityId`（自然人），
      * 但本聚合以 `UserId` 为聚合 ID、`RoleGranted` 载荷沿用 `userId`，**本轮不改签名与事件契约**；
      * Step 4 由 Auth ACL 提供 `identityIdOf(userId)` 完成映射后统一收紧。
+     *
+     * 【V2.8 / C07 · A16 补充款】`DutySeparationSpec` 在映射不可用时抛
+     * `DomainRuleViolation("A16")`，异常**不被本方法吞掉**，授权事务不提交、不产生 `RoleGranted`；
+     * 由 application 捕获后经独立 Outbox 发 `DutyConflictRejected`。本方法**逻辑零改动**。
      */
     public void grant(Role role, DutySeparationSpec dutySpec) {
         Objects.requireNonNull(role, "role 不能为空");

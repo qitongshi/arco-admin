@@ -75,7 +75,17 @@
 ## 五、发现的问题与待办（A20 已闭环 / 其余 Step 4 处理）
 
 1. ✅ **「菜单/组织单父树无环」已由本体 V2.3 补 A20 闭环**（`../07-本体变更单-V2.2至V2.3.md`）：`MenuTreeCycleSpec` 3 处防环判定改挂 `A20`；**菜单树允许多个顶级节点**（A20 根约束分层），父菜单跨租户仍归 `A1`；`MenuDerivationSpec` 与 `Permission.markDeleted` 的「被菜单绑定禁删」仍是 **A5 本义，不改挂**。
-2. **A16 精确判定应基于 `identityId`**：建模文档 `RoleGranted` / `DutyConflictRejected` 的 payload 用 `userId`。本轮按文档口径实现；Step 4 ACL 可补 `identityIdOf(userId)` 收紧为自然人维度。
+2. ✅ **A16 `identityIdOf(userId)` 映射落点已由 C07 / V2.8 闭环**：主方向 **A**（沿用 C06 方案 A 的
+   事件驱动本地映射快照，映射源为第 3 组 `MemberJoined` / `MemberLeft` 既有载荷自带的
+   `userId, identityId`）+ 第 2 拍 **A**（映射不可用 ⇒ **fail-closed 拒绝授权**）。本体 V2.8 在
+   **A16 增补款**（不占 A24）：映射未命中 / 事件延迟 / 死信 / 历史缺映射 ⇒ 抛既有
+   `DomainRuleViolation("A16")` 阻断授权，**禁止降级返回 `dutiesOf` 空集**（空集只表示「确实无履职
+   身份」，冲突检测会当作无冲突放行 = **静默 fail-open**，漏判跨租户兼任）；拒绝后经既有独立 Outbox
+   发 `DutyConflictRejected`（空集 `conflictDuties`、载荷字段不变）。**`DutyAssignmentPort` 签名不变、
+   事件契约不变、领域逻辑零改动**，本轮只刷新端口契约注释与冒烟测试（64 → 73 项断言）。
+   V2.4「本轮按文档口径实现 / Step 4 ACL 补映射」只作历史留痕；现行语义以本体 V2.8 / A16 补充款
+   与 `02` §第一部分2 为准。详见 `../13-本体变更单-V2.7至V2.8.md`、
+   `README-C07-identityId映射落点裁决交付说明.md`。
 3. **`DutyConflictRejected` 不能挂在被回滚的聚合上**：A16 拒绝时授权事务会回滚，聚合上注册的事件随 Outbox 一起回滚，安全事件将丢失。本轮由 `PermissionEvents` 定义事件契约，**由 application 捕获 A16 异常后经独立 Outbox 发布**（已在事件注释中标明）。
 4. **三员职责矩阵的细粒度约束**：§6 中「SYS_ADMIN 禁止授权」「SEC_ADMIN 禁止建账号」等，本轮只落地有明确裁决的 A17 审计独占；其余建议 Step 4 用策略配置实现，避免在本体未定义 permKey 命名时硬编码。
 5. **同名词不等于同类型**：后续 6 个服务若都需要 `TenantId`，仍按「各上下文自有模型 + ACL 字符串协议」处理，不要上提到 `common-domain`（它是纯技术基座，塞业务值对象会污染共享内核）。

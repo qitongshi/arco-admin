@@ -198,6 +198,37 @@ public final class PermissionDomainSmokeTest {
         check("A3 撤销发出 RoleRevoked",
                 tenantMember.peekDomainEvents().stream().anyMatch(e -> e instanceof PermissionEvents.RoleRevoked));
 
+        // ---------- V2.8 / C07：A16 映射不可用 fail-closed ----------
+        DutySeparationSpec closedSpec = new DutySeparationSpec(matrix, new MappingUnavailableDutyAssignment());
+        expectViolation("V2.8 映射不可用：平台层授权被阻断(A16)", "A16",
+                () -> RoleAssignment.create(new UserId("U-C1"), platform).grant(platformSec, closedSpec));
+        expectViolation("V2.8 映射不可用：租户层授权被阻断(A16)", "A16",
+                () -> RoleAssignment.create(new UserId("U-C2"), t1).grant(tenantAudit, closedSpec));
+        expectViolation("V2.8 映射不可用：conflictDuties 不返回空集(A16)", "A16",
+                () -> closedSpec.conflictDuties("U-C3", t1, DutyScope.TENANT, AdminDutyType.SYS_ADMIN));
+        check("V2.8 正常空集仍表示「确实无职责」并放行",
+                safe(() -> new DutySeparationSpec(matrix, new MutableDutyAssignment())
+                        .assertGrantAllowed("U-C4", t1, DutyScope.TENANT, AdminDutyType.SYS_ADMIN)));
+        RoleAssignment blocked = RoleAssignment.create(new UserId("U-C5"), platform);
+        try {
+            blocked.grant(platformSec, closedSpec);
+        } catch (DomainRuleViolation ignored) {
+            // 预期：映射不可用阻断授权
+        }
+        check("V2.8 授权被阻断时不产生 RoleGranted",
+                blocked.peekDomainEvents().stream()
+                        .noneMatch(e -> e instanceof PermissionEvents.RoleGranted));
+        PermissionEvents.DutyConflictRejected mappingMiss = new PermissionEvents.DutyConflictRejected(
+                "U-C1", "T1", "PLATFORM", Set.of(), Instant.now());
+        check("V2.8 映射不可用留痕：空集 conflictDuties 合法",
+                ((Set<?>) mappingMiss.payload().get("conflictDuties")).isEmpty());
+        check("V2.8 事件载荷字段不变（仍 3 键、无 reason）",
+                mappingMiss.payload().size() == 3 && !mappingMiss.payload().containsKey("reason"));
+        check("V2.8 DutyAssignmentPort 方法签名不变（仍 2 个方法）",
+                Ports.DutyAssignmentPort.class.getDeclaredMethods().length == 2);
+        check("V2.8 DutyConflictRejected 组件不变（仍 5 个）",
+                PermissionEvents.DutyConflictRejected.class.getRecordComponents().length == 5);
+
         // ---------- A3 权限并集 ----------
         Role r1 = cloneCustomRole("R-1", "role_1");
         r1.assignPermission(new PermKey("system:user:read"));
@@ -419,6 +450,17 @@ public final class PermissionDomainSmokeTest {
         }
         @Override public boolean isConcurrentDutyApproved(String userId, TenantId tenantId) {
             return approved;
+        }
+    }
+
+    /** 【V2.8 / C07】模拟 ACL 侧 identityIdOf(userId) 映射不可用：必须抛 A16，绝不返回空集 */
+    private static final class MappingUnavailableDutyAssignment implements Ports.DutyAssignmentPort {
+        @Override public Set<AdminDutyType> dutiesOf(String userId, TenantId tenantId, DutyScope scope) {
+            throw new DomainRuleViolation("A16",
+                    "identityIdOf(userId) 映射不可用（A16 V2.8 补充款：fail-closed）: " + userId);
+        }
+        @Override public boolean isConcurrentDutyApproved(String userId, TenantId tenantId) {
+            throw new DomainRuleViolation("A16", "映射不可用，兼任审批态不可判定: " + userId);
         }
     }
 

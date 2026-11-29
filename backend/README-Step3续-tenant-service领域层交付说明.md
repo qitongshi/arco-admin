@@ -89,13 +89,22 @@ acknowledgeDutyAssignments(3 个履职身份)      → progress 完整
 2. **`TenantInitFailed` 必须经独立 Outbox 发布**：Saga 失败时事务回滚，挂在同一事务的聚合事件会一起丢失。与 `DutyConflictRejected` 同理，由 application 捕获后独立发布。
 3. **Saga 补偿顺序**：倒序（履职身份 → 三员角色 → 根组织 → Tenant），且补偿动作必须幂等；`Tenant` 已提供 `isInitFailed()` 供补偿侧判定终态。
 4. **到期定时任务幂等**：`expiredNotified` 保证同一到期只发一次；续期后自动复位，允许下次到期再通知。
-5. **A16 精确判定基于 `identityId`**：沿用 `permission-service` 交付说明 §五第 2 条，Step 4 ACL 补 `identityIdOf(userId)`。
+5. ✅ **A16 精确判定基于 `identityId` 已由 C07 / V2.8 闭环**：映射落点定为 **C06 方案 A 的事件驱动
+   本地快照**（沿用本文件第 1 条的 A21 高优先级通道，映射源为第 3 组 `MemberJoined` / `MemberLeft`
+   既有载荷），**禁止主动拉取补偿 / 实时 Feign 复核**；映射不可用时按 V2.8 **A16 补充款
+   fail-closed 拒绝授权**（抛既有 `DomainRuleViolation("A16")`、禁止返回空集）。本文件第 5 条
+   **不再是待办**；详见 `../13-本体变更单-V2.7至V2.8.md`。
 
 > **【C06 修订注记 · 口径复用，非新待办】** 第 1 条的 A21「下游 ACL 快照唯一重建通道 = 事件、
 > 禁止主动拉取补偿」在 V2.2 已闭环；**C06 方案 A 采纳该口径为全量统一模板**，外推到
 > `OrgReferencePort.hasMembers` 与 `FileQuotaPort` 配额快照（事件源分别为第 3 组
 > `MemberJoined` / `MemberLeft` 与第 6 组 `PackageChanged`）。本文件**没有 C06 待办**，
 > 第 1 条状态不变、结论不变，仅记录口径被复用；现行统一条款见 `02` §第一部分2。
+>
+> **【C07 修订注记 · V2.8 升版】** 第 5 条的 A16 映射落点与「映射失败兜底」由 **C07 两拍 A + A**
+> 闭环：主方向 A 沿用本文件第 1 条的 A21 通道（统一范围由三处扩为**四处**），第 2 拍 A 定
+> **fail-closed**。因该拍**改变了 A16 的领域行为**，按「本体优先」升 **V2.8** 并出 `13` 号变更单
+> （A16 增补款、**不占 A24**）；与 C06 那种本体零改动的纯文档级裁决不同。本文件第 1 条结论不变。
 
 ---
 
@@ -137,7 +146,7 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 255 class，�
 |---|---|---|
 | 1 | ✅ **待办 3：A20 单父树无环已由 V2.3 闭环** | `../07-本体变更单-V2.2至V2.3.md`；org / permission axiom 统一改挂 A20，A1/A15/A7/A5 本义保留；编号序列 A1~A21 连续 |
 | 2 | ✅ **待办 4 / 5：组织停用级联语义与 A16 主体已由 V2.4 闭环** | `../08-本体变更单-V2.3至V2.4.md`：`effectiveStatus` 派生只读属性（B2）、`OrgStatus` 值域明确、A16 判定主体收紧到 `identityId`（入册，Step 4 落地映射）；`hasMembers` 快照时效转 C 组 |
-| 3 | 待办 C 组（Step 4 前置） | `TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、A16 基于 `identityId`、Saga 补偿幂等 |
+| 3 | 待办 C 组（Step 4 前置） | `TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、Saga 补偿幂等；**A16 基于 `identityId` 的映射落点与故障期行为已由 C07 / V2.8 闭环**（事件快照 + fail-closed，见 §五5） |
 | 4 | 待办 D 组 ✅ 已全部闭环 | `config-service` / `file-service` / `audit-service` 均已闭环（分别见 `README-Step3续-config-service领域层交付说明.md`、`README-Step3续-file-service领域层交付说明.md`、`README-Step3续-audit-service领域层交付说明.md`） |
 | 5 | **Step 4** | 全量 Spring Cloud Alibaba 化；**租户初始化 Saga（唯一 Seata 场景）**；订阅 A21 的 4 个生命周期事件重建 ACL 快照；Gateway A14 复核；Nacos/Sentinel/Seata 配置；达梦 DDL |
 | 6 | **Step 5** | Arco Admin 前端，TS 类型映射本体，三员管理页 / 履职切换器 / 审计页仅审计员可见 |

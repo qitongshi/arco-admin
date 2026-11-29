@@ -22,6 +22,12 @@ import java.util.Set;
  * `userId` 命名，**本轮不改签名、不改事件契约**：Step 4 由 Auth ACL 提供 `identityIdOf(userId)`
  * 完成映射后统一收紧，避免本体与实现两套口径、也避免跨上下文半改状态。
  * 详见 `08-本体变更单-V2.3至V2.4.md` §三。
+ *
+ * 【V2.8 补充款 / C07 两拍 A+A】`identityIdOf(userId)` **映射不可用时 fail-closed**：端口实现抛
+ * `DomainRuleViolation("A16")` 阻断授权，**禁止降级返回空集**；本类**不吞该异常、领域逻辑零改动**，
+ * 异常自然冒泡即可满足。拒绝后由 application 经独立 Outbox 发 `DutyConflictRejected` 留痕。
+ * 映射来源沿用 C06 方案 A 的事件驱动本地快照，禁止主动拉取补偿与实时 Feign 复核。
+ * 详见 `13-本体变更单-V2.7至V2.8.md`。
  */
 public final class DutySeparationSpec {
 
@@ -50,7 +56,14 @@ public final class DutySeparationSpec {
         }
     }
 
-    /** 已持有 + 本次目标，用于判定冲突与填充 DutyConflictRejected payload */
+    /**
+     * 已持有 + 本次目标，用于判定冲突与填充 DutyConflictRejected payload。
+     *
+     * 【V2.8 / C07 · A16 补充款】本方法**不吞端口异常**：`DutyAssignmentPort.dutiesOf` 在映射不可用时
+     * 必须抛 `DomainRuleViolation("A16")`，异常由此直接冒泡阻断授权（fail-closed）。返回的空集
+     * **只允许**表示「确实无履职身份」，不得用来表达「映射不可用」——空集会让 `held` 只剩
+     * `targetDuty`，被冲突检测当作无冲突而放行（静默 fail-open）。本方法**逻辑零改动**。
+     */
     public Set<AdminDutyType> conflictDuties(String userId, TenantId tenantId,
                                              DutyScope scope, AdminDutyType targetDuty) {
         Set<AdminDutyType> held = EnumSet.noneOf(AdminDutyType.class);

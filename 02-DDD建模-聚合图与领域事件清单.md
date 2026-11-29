@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.7 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.8 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.7》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（**公理 A1~A23，V2.7 占用 A23「数值值域公理」**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.8》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（**公理 A1~A23；V2.8 不占 A24，A16 含「映射不可用即拒绝授权」补充款**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -53,6 +53,15 @@
 > 事件总表仍第 1~12 组。代码落点仅 `FileSize` / `OperationLog` 两处值域校验与四份注释。
 > 变更依据见 `12-本体变更单-V2.6至V2.7.md`。
 >
+> V2.7 → V2.8 同步内容（**A16 映射不可用 fail-closed 补充款 / C07 两拍 A+A**）：§第一部分2
+> 「ACL 快照时效统一策略」条款的**统一范围由三处显式扩为四处**（新增 `DutyAssignmentPort` 的
+> `userId → identityId` 映射快照），实现约定第 7 条同步；第三部分事件总表第 3 组订阅方补
+> `Permission(映射快照，C07)`；§3 `DutySeparationSpec(A16)` 不变量补补充款；决策记录补 C07 行、
+> 风险说明补第 13 条。**A1~A23 序列不变、不占 A24**；事件总表仍 **1~12 组**，
+> **零新增事件 / 零载荷变更 / 零新增异常码 / 零新增概念**。代码落点仅
+> `Ports.DutyAssignmentPort` 端口契约、四处口径注释与 permission 冒烟测试，**领域逻辑零改动**。
+> 变更依据见 `13-本体变更单-V2.7至V2.8.md`。
+>
 > **C03 文档口径修订（本体 V2.6 不变）**：用户拍板 **方案 B**，把 `AuditLogAccessed` 从
 > 「领域事件总表」**移出**（总表收敛为第 1~12 组），单列「终止型事实（非领域事件）」小节；
 > §7 Audit 不变量行 / 领域事件行与上下文交互图同步刷新。
@@ -77,6 +86,16 @@
 > **本体零改动**：A1~A23 条文一字未动，A21 只是被采纳为统一模板；C05 已升 V2.7，故本体版本仍 **V2.7**、
 > 本文版本号不升；**不改任何 `.java`**、不升 POM、不出本体变更单、不新增待办。
 > 裁决依据见 `backend/README-C06-ACL快照时效统一策略交付说明.md`。
+>
+> **C07 建模 + 本体口径裁决（升 V2.8）**：用户**两拍 A + A** —— 主方向 **A**（沿用 C06 方案 A，
+> `userId → identityId` 映射由第 3 组 `MemberJoined` / `MemberLeft` 既有载荷驱动本地快照，
+> 否决 B OHS 实时查 / C 调用上下文传入）；第 2 拍 **A**（映射不可用 ⇒ **fail-closed 拒绝授权**，
+> 否决 B 按 `userId` 降级 / C 人工核验升级）。**两拍均采纳助手倾向 A**。
+> 因第 2 拍**改变了 A16 的领域行为**（本体 V2.7 零定义），按「本体优先」升 **V2.8**、
+> 出 `13` 号变更单，**在 A16 增补款、不占 A24**；与 C06 的纯文档级裁决不同。
+> **禁止把映射不可用降级为 `dutiesOf` 空集**（空集 = 静默 fail-open，会漏判跨租户兼任）；
+> `DutyConflictRejected` 沿用既有独立 Outbox 与载荷，不改签名、不改事件契约、不新增异常码。
+> 裁决依据见 `backend/README-C07-identityId映射落点裁决交付说明.md`。
 
 ---
 
@@ -135,20 +154,23 @@ flowchart LR
 
 > **取舍理由（防止被误读为违反 DDD）**：同库同上下文的两个聚合用本地事务不是反模式；领域事件的解耦价值在**跨上下文**，而非把同一库里的两张表拆成异步。此取舍已写进本体风险说明。
 
-#### ACL 快照时效统一策略（C06 / 方案 A，建模层正式条款）
+#### ACL 快照时效统一策略（C06 / 方案 A；C07 扩为四处，建模层正式条款）
 
 > 上表「跨上下文的读」一行早已把一致性策略定为 **ACL + 本地快照 + 缓存**；C06 方案 A 把其中
-> 未逐项列明的 `hasMembers` 与配额快照**显式纳入同一口径**，不是新增策略。现行语义以本条款为准。
+> 未逐项列明的 `hasMembers` 与配额快照**显式纳入同一口径**，不是新增策略；**C07 主方向 A 再把
+> `userId → identityId` 映射快照纳入，统一范围由三处扩为四处**（属已拍裁决的必然推论，不是新裁决）。
+> 现行语义以本条款为准。
 
 | 项 | 口径 |
 |---|---|
-| 统一范围 | `TenantStatusPort`（租户状态 / A14）、`OrgReferencePort.hasMembers`（A7 禁删前置）、`FileQuotaPort.maxFileSizeBytes`（A12 配额上界）三处；**均为跨上下文读** |
+| 统一范围 | **四处**（C07 方案 A 由三处显式扩展，属已拍主方向的必然推论、**不是新裁决**）：`TenantStatusPort`（租户状态 / A14）、`OrgReferencePort.hasMembers`（A7 禁删前置）、`FileQuotaPort.maxFileSizeBytes`（A12 配额上界）、**`DutyAssignmentPort` 的 `userId → identityId` 映射快照（A16）**；**均为跨上下文读** |
 | 刷新机制 | 一律**事件驱动本地快照**：复用 A21 已裁决的高优先级通道（partition key = `tenantId`）+ 失败重试 + 死信告警 + 消费端 `eventId` SETNX 幂等；**禁止下游主动拉取补偿**（A21 原文），**禁止在 domain 前置校验里实时 Feign 复核**（方案 A 否决 B 的核心） |
-| 事件源 | 第 6 组 Tenant 4 个生命周期事件 + `PackageChanged`（配额重载）；第 3 组 `MemberJoined` / `MemberLeft`（载荷带 `orgId`，按 org 聚合成员数）。**均为既有事件，零新增事件、零载荷变更** |
-| domain 边界 | 三个端口签名不变、domain 只读一个布尔 / 一个 `long`；键名解析、全局上限、组合规则、快照读取与重建**全部留在 infrastructure ACL 适配器**，不进 domain |
-| 唯一例外 | 字典 `ItemNotReferencedSpec.isReferenced` **必须走 OHS 开放接口实时查**（已裁决，属约束非待办），不纳入快照口径；C06 不改变该结论 |
-| 已接受代价 | A7 禁删与配额判定存在一致性窗口，属用户拍板 A 时接受的取舍，**不自行补二次确认 / 实时复核**；详见「决策记录与剩余风险」第 12 条 |
-| 本体关系 | A21 条文一字未改，仅被采纳为三处共用的模板；**本体仍 V2.7 / A1~A23，零改动、不升版、不出变更单** |
+| 事件源 | 第 6 组 Tenant 4 个生命周期事件 + `PackageChanged`（配额重载）；第 3 组 `MemberJoined` / `MemberLeft`（载荷带 `orgId` 按 org 聚合成员数，**并同时带 `userId, identityId` 供映射快照使用**）。**均为既有事件，零新增事件、零载荷变更** |
+| domain 边界 | 四个端口签名不变、domain 只读布尔 / `long` / 职责集合；键名解析、全局上限、组合规则、**`userId → identityId` 映射解析**、快照读取与重建**全部留在 infrastructure ACL 适配器**，不进 domain |
+| 唯一例外 | 字典 `ItemNotReferencedSpec.isReferenced` **必须走 OHS 开放接口实时查**（已裁决，属约束非待办），不纳入快照口径；C06 / C07 均不改变该结论 |
+| **映射不可用（C07 第 2 拍 A）** | `identityIdOf(userId)` 未命中 / 事件延迟 / 死信 / 历史数据缺映射 ⇒ **fail-closed**：ACL 抛既有 `DomainRuleViolation("A16")` **阻断授权**，**禁止降级返回 `dutiesOf` 空集**（空集只表示「确实无履职身份」，冲突检测会当作无冲突放行 = **静默 fail-open**，恰好漏判跨租户兼任）；application 经既有**独立 Outbox** 发 `DutyConflictRejected`（`conflictDuties` 空集、**载荷字段不变**）。详见本体 §5 A16 补充款与 `13-本体变更单-V2.7至V2.8.md` |
+| 已接受代价 | A7 禁删与配额判定存在一致性窗口，属用户拍板 A 时接受的取舍，**不自行补二次确认 / 实时复核**（第 12 条）；C07 的 fail-closed 另带来**三员授权在快照窗口期被阻断**的可用性代价（第 13 条）。二者方向相反但不矛盾：**本条款管刷新机制，A16 补充款管映射不可用时的行为** |
+| 本体关系 | C06 阶段 A21 条文一字未改、本体仍 V2.7；**C07 第 2 拍改变了 A16 的领域行为，故升 V2.8 并出 `13` 号变更单**，A1~A23 序列不变、**不占 A24** |
 
 ### 3. 事件信封统一结构
 
@@ -263,7 +285,8 @@ classDiagram
   - `CredentialVerifier`：凭证 + identityStatus（A2）；
   - `TenantSelector`：按 identityId 列可用成员，生成 TenantScope；平台域单独列出(A15)；
   - `PermissionGrantCollector`（端口在 domain，实现在 infrastructure ACL）：Feign 取 permKey 并集，写服务端会话态；缓存 `permVersion:{tenantId}` 用 **Redis INCR 单调懒失效**，不建角色→成员反向索引、不做全量清理；
-  - `DutySeparationSpec`【V2.0 新增 / V2.4 收紧判定主体】：按 `dutyScope` 分支实现 A16——平台层静态互斥（3 个自然人）、租户层动态互斥（单会话单 ActiveDuty + 兼任审批校验）；**互斥判定主体唯一为 `identityId`**，禁止用 `userId` 判定跨租户兼任；**`RoleGranted` 前置校验**，冲突则发 `DutyConflictRejected`；
+  - `DutySeparationSpec`【V2.0 新增 / V2.4 收紧判定主体 / V2.8 补故障期行为】：按 `dutyScope` 分支实现 A16——平台层静态互斥（3 个自然人）、租户层动态互斥（单会话单 ActiveDuty + 兼任审批校验）；**互斥判定主体唯一为 `identityId`**，禁止用 `userId` 判定跨租户兼任；**`RoleGranted` 前置校验**，冲突则发 `DutyConflictRejected`；
+    - **【V2.8 / C07 · A16 补充款】** `identityIdOf(userId)` 映射不可用时，端口实现**必须抛 `DomainRuleViolation("A16")`** 阻断授权，**禁止返回空集**；`dutiesOf` 空集只允许表示「确实无履职身份」（与 `PermissionGrantSpec.activeRoles` 的空集 = fail-closed **方向相反**，照搬即静默 fail-open）。domain **不吞该异常**、逻辑零改动；拒绝后由 application 经独立 Outbox 发 `DutyConflictRejected`（空集 `conflictDuties`、载荷不变）。
   - `SessionValiditySpec`【V2.0 新增】：A14 每次请求复核（identity / 成员 / 租户 / activeDuty / permVersion）。
 - **规约清单**：`IdentityContactUniqueSpec`(A13)、`CredentialValidSpec`、`IdentityActiveSpec`、`MemberActiveSpec`、`LockExpiredSpec`、`UsernameUniqueInTenantSpec`、`MemberOrgTenantMatchSpec`(A1)、`DutySeparationSpec`(A16，判定主体 `identityId`)、`SessionValiditySpec`(A14)。
 - **仓储接口（domain 层，只定义不实现）**
@@ -724,7 +747,7 @@ classDiagram
 |---|---|---|---|---|---|
 | 1 | IdentityCreated（纯通知） | Auth | 异步 | Audit、欢迎流程（**不创建成员**） | 是 |
 | 2 | IdentityDisabled / PasswordChanged | Auth | 异步 | Auth 会话失效(A14)、Audit | 是 |
-| 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色、**Org(`hasMembers` 快照，C06)**、Audit | 是 |
+| 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色 + **`userId→identityId` 映射快照（C07 / A16）**、**Org(`hasMembers` 快照，C06)**、Audit | 是 |
 | 4 | UserLocked / **UserUnlocked** | Auth | 异步 | Audit、风控 | 是 |
 | 5 | LoginSucceeded / LoginFailed / TenantSwitched / **MemberDutySwitched** | Auth | 异步 | Audit、风控 | 是 |
 | 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / **TenantEnabled** / TenantExpired / **TenantExpireExtended** / PackageChanged | Tenant | 异步 | 全局 ACL 快照（含 **File 配额快照，C06**）、Permission、Auth、Audit | 是 |
@@ -765,14 +788,16 @@ classDiagram
 4. **达梦/MySQL 兼容**（V2.0 补齐）：表名加 `sys_` 前缀避保留字；禁用 MySQL 专有语法；`OrgPath` 前缀匹配统一 `LIKE`；JSON 字段用 CLOB + 应用层解析；分页走 MyBatis-Plus 方言插件；字段注释与本体术语逐字对齐。
 5. **写幂等（V2.6 / A22）**：第 11 组 `FileDeleted` 与第 12 组 `ConfigChanged` **只在聚合状态确实变化时产生**；目标值 / 状态未变的写命令不注册事件、不递增 `version`，但域隔离与策略校验不得跳过。重复调用的操作痕迹由 A8 `OperationLog` 独立记录，不靠重复领域事件承载。
 6. **终止型事实不进事件通道（C03 / 方案 B）**：`AuditLogAccessed` 不参与 `registerEvent` / Outbox / MQ 投递 / 消费端幂等表；Step 4 生成 Outbox 与订阅配置时**只按上表第 1~12 组展开**，Audit 仅为订阅方。
-7. **ACL 快照时效统一（C06 / 方案 A）**：`TenantStatusPort` / `OrgReferencePort.hasMembers` /
-   `FileQuotaPort` 三处跨上下文读的**生产适配器**一律「事件重建本地快照」，复用 A21 既有高优先级通道
-   （partition key = `tenantId`、失败重试、死信告警、`eventId` SETNX 幂等）；**禁止主动拉取补偿、
-   禁止在 domain 前置校验里实时 Feign 复核**。事件源：第 6 组 Tenant 4 事件 + `PackageChanged`（配额）、
-   第 3 组 `MemberJoined` / `MemberLeft`（`hasMembers`，按 `orgId` 聚合成员数）。字典 `isReferenced`
-   的 OHS 实时查为唯一例外（已裁决，不属快照口径）。Step 3 的 `InMemoryTenantStatusPort` 等
-   in-memory 夹具只是三层贯通样板形状，**不是生产 ACL，本轮不改**；Step 4 生成 ACL 适配器时按
-   §第一部分2「ACL 快照时效统一策略」条款展开，不得顺手加实时复核回退到被否决的 B。
+7. **ACL 快照时效统一（C06 / 方案 A；C07 扩为四处）**：`TenantStatusPort` / `OrgReferencePort.hasMembers` /
+   `FileQuotaPort` / **`DutyAssignmentPort` 的 `userId → identityId` 映射** 四处跨上下文读的**生产适配器**
+   一律「事件重建本地快照」，复用 A21 既有高优先级通道（partition key = `tenantId`、失败重试、
+   死信告警、`eventId` SETNX 幂等）；**禁止主动拉取补偿、禁止在 domain 前置校验里实时 Feign 复核**。
+   事件源：第 6 组 Tenant 4 事件 + `PackageChanged`（配额）、第 3 组 `MemberJoined` / `MemberLeft`
+   （`hasMembers` 按 `orgId` 聚合成员数；映射快照用同一载荷自带的 `userId, identityId`）。
+   字典 `isReferenced` 的 OHS 实时查为唯一例外（已裁决，不属快照口径）。Step 3 的
+   `InMemoryTenantStatusPort` 等 in-memory 夹具只是三层贯通样板形状，**不是生产 ACL，本轮不改**；
+   Step 4 生成 ACL 适配器时按 §第一部分2「ACL 快照时效统一策略」条款展开：
+   **映射未命中必须抛 A16、禁止返回空集**，不得顺手加实时复核回退到被否决的 B / C。
 
 ---
 
@@ -802,6 +827,7 @@ classDiagram
 | C04 | `SystemConfig` 是否持久化租户归属 | **A**：不持久化，维持本体 §3 六属性；租户维度明文化为查询 / 事件 / 存储上下文，不得反向补为聚合字段；§8 新增「租户归属不落聚合」条款，唯一性与 A1 兜底移交 C08 / C09。**本体零改动 / 代码零改动 / 不升版 / 不出变更单**，否决 B（升 V2.7 加 DataProperty，会分叉「PLATFORM 层 `tenantId` 取值」子决策、与 A4-2 哨兵及 A15 交互）与 C（建模层加携带 `tenantId` 的值对象，踩「先写代码后补本体」红线），详见 `backend/README-C04-租户归属不落聚合交付说明.md` |
 | V2.7 / C05 | 数值值域边界（0 字节文件 / `costMs` 未知耗时） | **B + B + A**：主方向 **B**（升 V2.7 写入本体，否决 A 技术约束明文化 / C 全下沉策略端口）；第 1 拍 **B**（`fileSize > 0`，0 字节空文件为非法值，否决 A 允许 0 与助手倾向 C「准入归 C15」）；第 2 拍 **A**（`-1` 哨兵，否决 B 可空 `null` 全链路改造 / C `0` 兼作）。新增 **A23**（数值值域公理，两款），§6 / §7 不变量行与类图同步；异常码沿用 A12 / A8、不新增；与 C15 运维取值划清边界。**L0 五项全清零**，详见 `../12-本体变更单-V2.6至V2.7.md` |
 | C06 | ACL 快照时效统一策略 | **A**：三处跨上下文读（`TenantStatusPort` / `hasMembers` / `FileQuotaPort`）统一「事件驱动本地快照」，复用 A21 高优先级通道、禁止主动拉取补偿与实时 Feign 复核；字典 OHS 实时查为唯一已裁决例外。事件源均为既有事件，**零新增事件 / 零载荷变更 / 总表仍 1~12 组**。**否决助手倾向 B**（分层混合：仅 `hasMembers` 实时复核）与 C（一律实时 OHS）；A7 脏窗口与配额窗口属已接受取舍。**本体零改动（仍 V2.7 / A1~A23）、`.java` 零改动、不升 POM、不出本体变更单**，详见 `backend/README-C06-ACL快照时效统一策略交付说明.md` |
+| V2.8 / C07 | A16 `identityIdOf(userId)` 映射落点 | **两拍 A + A**：主方向 **A**（沿用 C06 方案 A 的事件驱动本地映射快照，否决 B OHS 实时查 / C 调用上下文传入 `identityId`）；第 2 拍 **A**（映射不可用 ⇒ **fail-closed 拒绝授权**，否决 B 按 `userId` 降级 / C 人工核验升级）。**两拍均采纳助手倾向 A**。因改变了 A16 的领域行为，**升 V2.8 并出 `13` 号变更单**，在 **A16 增补款、不占 A24**；C06 条款统一范围由三处扩为四处、事件总表第 3 组订阅方补 Permission、§3 不变量补补充款、风险补第 13 条。**零新增事件 / 零载荷变更 / 零新增异常码 / 零新增概念 / 不改端口签名 / 不改事件契约**，详见 `../13-本体变更单-V2.7至V2.8.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -834,3 +860,14 @@ classDiagram
     Step 4 须：① 复用 A21 高优先级通道 + 失败重试 + 死信告警缩短窗口；② 消费延迟纳入告警
     （沿用第 4 条 tenant 事件 >1s 口径）；③ 运维手册写明 A7 删除校验依赖快照时效。
     若将来业务要求零窗口，须另走裁决，**不得在 ACL 适配器里偷偷加实时复核回退到 B**。
+13. A16 映射不可用的可用性代价与空集语义陷阱（V2.8 / C07=A+A）：fail-closed 使快照冷启动、
+    事件延迟、死信期间**三员相关授权全部被阻断**——与第 12 条 C06 已接受的「窗口期可用性优先」
+    方向相反，但**不矛盾**（第 12 条管刷新机制，A16 补充款管映射不可用时的行为）。Step 4 须：
+    ① 复用 A21 高优先级通道 + 重试 + 死信缩短窗口；② 把「三员授权被阻断」纳入告警
+    （沿用第 4 条 >1s 口径）与运维手册；③ **`DutyAssignmentPort` 实现在映射未命中时必须抛 A16**，
+    绝不返回空集。`PermissionGrantSpec.activeRoles` 的空集是 fail-closed（收集权限），
+    `DutyAssignmentPort.dutiesOf` 的空集却是 **fail-open**（收集已有职责用于查冲突，空集 = 无冲突 = 放行），
+    二者方向相反，照搬会造出静默漏判跨租户兼任。本体 A16 补充款与 OWL 已写死
+    `dutiesOf(...) = ∅ ⇔ genuinelyNoDuty`、`identityIdOf(userId) = ⊥ ⇏ dutiesOf(...) = ∅`；
+    permission 冒烟测试用桩端口同时钉住「异常不被吞、授权被阻断」与「**正常空集仍放行**」。
+    **不得在 ACL 适配器里降级返回空集回退到被否决的 B，也不得造人工审批通道回退到 C**。
