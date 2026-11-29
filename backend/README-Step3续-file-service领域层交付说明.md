@@ -187,12 +187,12 @@ A15/A1 域隔离 ~25、A12 类型与大小 ~15、聚合创建 / 重建 ~15、逻
 |---|---|---|
 | C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q3/Q4、**本轮 Q4/Q5** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
-| D | `config-service` / `file-service` ✅ 已闭环；**剩 `audit-service` 1 个服务 domain** | ⏳ 流程 A 最后一个 |
+| D | `config-service` / `file-service` ✅ 已闭环、`audit-service` ✅ 已闭环 | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（非真实待办） | ⏳ |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
 
-13 处历史 README / 变更单中的 D 组待办表述已统一刷新为「file 已闭环、剩 1 个」。
+13 处历史 README / 变更单中的 D 组待办表述已随后续交付同步刷新；D 组最终全部闭环。
 
-下一项按「一项一项来」单独拍板：`audit-service` 的 **`AuditLogAccessed` 自身 append 防递归口径**
-（D 组最后一个、也是唯一需要单独拍板的语义留白）；同时确认 A17 `requesterDuty`
-与幂等消费是否提前裁决，还是整体顺延 C 组。
+后续已按「一项一项来」拍板 `audit-service` 的 **`AuditLogAccessed` 防递归口径 = A：终止型事实**
+（见 `README-Step3续-audit-service领域层交付说明.md`）；A17 `requesterDuty` 与幂等消费
+口径按裁决顺延 C 组，未在 Step 3 提前裁决。**D 组至此全部闭环**。

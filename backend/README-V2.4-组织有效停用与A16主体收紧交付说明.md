@@ -108,7 +108,7 @@ mvn -q -DskipTests compile → EXIT=0（7 POM / 6 模块 / target 257 class，�
 | B | `OrgStatus` 值域 ✅、组织停用级联语义 ✅ | **V2.4 已闭环** |
 | C | Step 4 前置：`TenantInitFailed` / `DutyConflictRejected` 独立 Outbox、**A16 `identityIdOf(userId)` ACL 映射（本版入册）**、`OrgReferencePort.hasMembers` 快照时效、Saga 补偿顺序与幂等、各上下文 `DomainRuleViolation → HTTP` 映射（含 A20）、ACL 快照时效、三员矩阵细粒度约束、**查询侧收敛到 5 参 `moveSubtree` 重载** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」由 Step 4 Auth ACL 落地（domain 层无成员聚合，本版只定义边界） | ⏳ Step 4 |
-| D | `config-service` / `file-service` ✅ 已闭环；剩 `audit-service` 1 个服务 domain | ⏳ 流程 A 排序后移 |
+| D | `config-service` / `file-service` / `audit-service` ✅ 均已闭环 | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（`README-Step3续-三层交付说明.md` §八、`03-进度审计报告.md`） | ⏳ 非真实待办 |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
 

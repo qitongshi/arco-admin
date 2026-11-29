@@ -138,5 +138,6 @@ mvn -q -DskipTests compile → 成功（7 POM / 6 模块 / 158 Java 文件）
 ## 七、下一项
 
 用户已选**流程 A：先清待办、全部闭环后再推送**，故本轮不走「继续 `file-service` domain」。
-下一项按「一项一项来」从剩余待办中单独拍板；后续 `config-service` / `file-service` 均已闭环，待办 D 组只剩 `audit-service` 1 个服务 domain。
+后续已按「一项一项来」逐项拍板，`config-service` / `file-service` / `audit-service` 均已闭环，
+**待办 D 组已全部清零**（最后一项见 `README-Step3续-audit-service领域层交付说明.md`）。
 剩余清单与闭环状态见 `../05-本体变更单-V2.0至V2.1.md` §八。

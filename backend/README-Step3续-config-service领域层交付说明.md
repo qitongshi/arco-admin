@@ -156,11 +156,12 @@ A16 矩阵禁令 ~10、A15 平台域 ~24、A10 覆盖顺序 ~22、聚合创建/�
 |---|---|---|
 | C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、**新增：Q3 跨租户 A1 兜底、Q4 configKey 目录策略实现** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
-| D | `config-service` ✅ **本轮闭环**、`file-service` ✅ 已闭环；剩 `audit-service` 1 个服务 domain | ⏳ 流程 A 排序后移 |
+| D | `config-service` ✅ **本轮闭环**、`file-service` / `audit-service` ✅ 均已闭环 | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（非真实待办） | ⏳ |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
 
-6 份历史 README + 4 份历史变更单中的 D 组待办表述已统一刷新为「config 已闭环、剩 2 个」。
+6 份历史 README + 4 份历史变更单中的 D 组待办表述已随后续交付同步刷新；D 组最终全部闭环。
 
-后续已按「一项一项来」拍板先做 `file-service`（见 `README-Step3续-file-service领域层交付说明.md`）；
-D 组现只剩 `audit-service`，Q1（幂等性）仍待单独裁决。
+后续已按「一项一项来」依次拍板 `file-service`（见 `README-Step3续-file-service领域层交付说明.md`）
+与 `audit-service`（见 `README-Step3续-audit-service领域层交付说明.md`，含防递归口径裁决 4=A）；
+**D 组现全部闭环**。本上下文 Q1（相同值写入幂等性）仍作为待确认项留痕，不占本版裁决。
