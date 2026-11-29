@@ -44,6 +44,13 @@
 > 事件总表第 11 / 12 组实现约定补 A22 注记。**不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法**；
 > `SystemConfig.changeValue` / `changeDescription` 加同值幂等早退，`FileResource.markDeleted` 逻辑零改动。
 > 变更依据见 `11-本体变更单-V2.5至V2.6.md`。
+>
+> **C03 文档口径修订（本体 V2.6 不变）**：用户拍板 **方案 B**，把 `AuditLogAccessed` 从
+> 「领域事件总表」**移出**（总表收敛为第 1~12 组），单列「终止型事实（非领域事件）」小节；
+> §7 Audit 不变量行 / 领域事件行与上下文交互图同步刷新。
+> **本体零改动**：公理 A1~A22、概念 / 属性 / 事件 / 枚举一律不变，故本体版本仍 **V2.6**、
+> 本文版本号不升；本轮**不改任何 `.java`**、不新增业务规则、不新增待办。
+> 裁决依据见 `backend/README-C03-终止型事实移出事件总表交付说明.md`。
 
 ---
 
@@ -82,7 +89,7 @@ flowchart LR
     F[FileResource 聚合] -->|FileUploaded / FileDeleted| AUDIT
   end
   AUDIT[审计日志上下文<br/>append-only + A17 独占读]
-  AUDIT -->|AuditLogAccessed| AUDIT
+  AUDIT -.->|AuditLogAccessed：终止型事实(非领域事件，不广播)| AUDIT
 
   classDef agg fill:#e8f3ff,stroke:#4a90e2
   classDef infra fill:#f5f5f5,stroke:#999
@@ -616,9 +623,12 @@ classDiagram
 |---|---|
 | 规约 | `SanitizationSpec`(A8)、`AppendOnlySpec`(A8：仓储只暴露 append)、**`AuditReadPermissionSpec`(A17 / V2.5 收紧：仅 AUDIT_ADMIN；**平台审计员仅读 `PLATFORM` 哨兵域自身日志、不得读任何真实租户日志（A15 优先）**；租户读本租户；SYS_ADMIN 与 SEC_ADMIN 零读权限)** |
 | 仓储 | `OperationLogRepository.append()`、`LoginLogRepository.append()`；查询走**独立的只读服务**，与写入仓储分离 |
-| 不变量 | **审计员读取日志的行为本身也入日志**（`AuditLogAccessed` 事件，防监守自盗）；消费带 eventId 幂等；登录日志同时记录 identityId + userId + activeDuty；**A17 不构成 A15 豁免通道，平台域成员不得读真实租户日志（V2.5）** |
+| 不变量 | **审计员读取日志的行为本身也入日志**（`AuditLogAccessed` **终止型事实**，防监守自盗）；不经 MQ 消费、不带 `eventId`，`logId` 唯一约束由 application / infrastructure 保证；登录日志同时记录 identityId + userId + activeDuty；**A17 不构成 A15 豁免通道，平台域成员不得读真实租户日志（V2.5）** |
 
-**领域事件**：`AuditLogAccessed`（消费侧产生，自身也 append）→ 仅 Audit 内部落库，不向其他上下文广播。
+**领域事件**：本上下文**无发布型领域事件**——`Audit` 在事件总表第 1~12 组中均为订阅方。
+`AuditLogAccessed` 是 **终止型事实（非领域事件）**：不实现 `DomainEvent`、不 `registerEvent`、
+不进 Outbox、不广播；由 `AuditQueryService` 在 A17 鉴权通过后产生，application 经
+`OperationLog.appendFromAccess(fact)` 一步落库即终止。详见第三部分「终止型事实（非领域事件）」小节（C03 / 方案 B）。
 
 ---
 
@@ -668,7 +678,28 @@ classDiagram
 | 10 | DictionaryTypeCreated / DictionaryItemAdded / DictionaryItemDisabled / **DictionaryItemEnabled** / DictionaryChanged | Dictionary | 异步 | 前端字典缓存、Audit | 是 |
 | 11 | FileUploaded / FileDeleted | File | 异步 | 存储清理、Audit | 是 |
 | 12 | ConfigChanged | Config | 异步 | 各上下文快照、Audit | 是 |
-| 13 | **AuditLogAccessed** | Audit | 异步 | Audit 自身 append | 是 |
+
+> **本表只登记实现 `DomainEvent` 的一等领域事件，共 12 组（第 1~12 组）**。
+> C03（方案 B）已把 `AuditLogAccessed` 从本表移出——它是**终止型事实**，不是领域事件，见下方小节。
+> 历史文档 / 源码注释中的「第 13 组」一律指该终止型事实，不作为现行事件语义依据。
+
+### 终止型事实（非领域事件）—— 不属于领域事件总表
+
+| 项 | 内容 |
+|---|---|
+| 名称 | `AuditLogAccessed`（审计员读取审计日志这一行为本身的事实记录） |
+| 定性 | **终止型事实**，非 `DomainEvent`；D 组裁决 4=A 已定，C03 方案 B 完成文档口径对齐 |
+| 产生点 | `AuditQueryService.query()` 在 `AuditReadPermissionSpec.assertPermitted(ctx)` **通过之后**返回；鉴权失败不产生事实 |
+| 落库链路 | application 编排 → `OperationLog.appendFromAccess(fact)` → `OperationLogRepository.append()`，**落库即终止** |
+| 明确不做 | 不实现 `DomainEvent`、不 `registerEvent`、不进 Outbox、不向任何上下文广播、不带 `eventId` / `traceId` 广播信封 |
+| 防递归 | 由「不产生可订阅事件」结构性消除，不引入 `source` / `isSelfAccess` 等本体无据的判别字段 |
+| 幂等口径 | 不经消费端 `eventId` SETNX；`logId` 唯一约束在 application / infrastructure，domain 无 `eventId` |
+| 本体依据 | A8（脱敏 / append-only）、A17（读必留痕、防监守自盗）；**未新增任何本体元素** |
+
+**编号映射（兼容历史引用）**：V2.0~V2.6 期间，本事实曾被登记为「事件总表第 13 组」
+（列值「异步 / Audit 自身 append / 幂等 是」）。C03 裁决 B 后该组已从总表移出，总表收敛为 1~12 组。
+历史交付说明、变更单、`audit-service` 源码注释与本体 V2.0 上下文表中出现的「第 13 组」
+或「`AuditLogAccessed` 事件」均属**历史留痕**，现行语义以本小节为准。
 
 **实现约定（Step 3 直接落地）**
 
@@ -677,6 +708,7 @@ classDiagram
 3. 分区策略见 §第一部分3（租户级用 tenantId、全局高频用 identityId、平台低频用固定 key）。
 4. **达梦/MySQL 兼容**（V2.0 补齐）：表名加 `sys_` 前缀避保留字；禁用 MySQL 专有语法；`OrgPath` 前缀匹配统一 `LIKE`；JSON 字段用 CLOB + 应用层解析；分页走 MyBatis-Plus 方言插件；字段注释与本体术语逐字对齐。
 5. **写幂等（V2.6 / A22）**：第 11 组 `FileDeleted` 与第 12 组 `ConfigChanged` **只在聚合状态确实变化时产生**；目标值 / 状态未变的写命令不注册事件、不递增 `version`，但域隔离与策略校验不得跳过。重复调用的操作痕迹由 A8 `OperationLog` 独立记录，不靠重复领域事件承载。
+6. **终止型事实不进事件通道（C03 / 方案 B）**：`AuditLogAccessed` 不参与 `registerEvent` / Outbox / MQ 投递 / 消费端幂等表；Step 4 生成 Outbox 与订阅配置时**只按上表第 1~12 组展开**，Audit 仅为订阅方。
 
 ---
 
@@ -702,6 +734,7 @@ classDiagram
 | 裁决 5/5 | Step 编号 | 回归五阶段法 + 留痕 |
 | V2.5 / C01 | A17 × A15 | **B**：A15 优先，平台审计员仅读 `PLATFORM` 哨兵域日志；否决 A / C，详见 `10-本体变更单-V2.4至V2.5.md` |
 | V2.6 / C02 | 写操作幂等口径 | **B**：值未变即幂等、不发事件，新增 **A22** 收敛 A7 / A19 / A21 先例；`config` 向 `file` 对齐；否决 A / C，详见 `11-本体变更单-V2.5至V2.6.md` |
+| C03 | 终止型事实在事件总表的文档口径 | **B**：`AuditLogAccessed` 移出事件总表（收敛为第 1~12 组），新增「终止型事实（非领域事件）」小节并给出编号映射；§7 与上下文交互图同步刷新。**本体零改动 / 代码零改动**，否决 A（保留行补注）与 C（只加旁注），详见 `backend/README-C03-终止型事实移出事件总表交付说明.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -713,3 +746,4 @@ classDiagram
 6. 审计独占使系统管理员排障需走人工导出流程，写入运维手册。
 7. 跨租户审计追溯通道缺失（V2.5 / C01=B）：平台审计员仅可读 `PLATFORM` 哨兵域日志，平台侧不能直接调阅真实租户日志；属已接受取舍，如需恢复须另走本体变更定义受控通道，禁止在 ACL / 代码里开后门。
 8. 写幂等后重复操作不再产生领域事件（V2.6 / C02=B / A22）：重复点击、轮询保存只有 `OperationLog` 留痕，订阅方收不到「又调用了一次」的通知；这是刻意取舍，Step 4 运维手册需写明排障时查审计日志而非事件流。
+9. 历史事件编号「第 13 组」仍散落在历史交付说明、变更单、`audit-service` 源码注释与本体 V2.0 上下文表中（C03 方案 B 按「本体零改动 / 代码零改动」未刷新）；本部分新增小节已给出编号映射，现行语义无歧义，Step 4 排障与生成 Outbox 配置时**以第 1~12 组为准**。
