@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.6 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.7 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.6》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（**公理 A1~A22，V2.6 占用 A22「写操作幂等与领域事件产生公理」**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.7》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（**公理 A1~A23，V2.7 占用 A23「数值值域公理」**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -44,6 +44,14 @@
 > 事件总表第 11 / 12 组实现约定补 A22 注记。**不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法**；
 > `SystemConfig.changeValue` / `changeDescription` 加同值幂等早退，`FileResource.markDeleted` 逻辑零改动。
 > 变更依据见 `11-本体变更单-V2.5至V2.6.md`。
+>
+> V2.6 → V2.7 同步内容（**A23 数值值域公理 / C05 三拍裁决 B+B+A**）：§3 头部公理号升
+> `A1~A23`；§6 File 类图 `+fileSize: long > 0` 与不变量行补**款 1「0 字节空文件非法」**；
+> §7 Audit 类图 `+costMs: long ∈ {-1} ∪ [0,+∞)` 与不变量行补**款 2「`-1` = 未知耗时哨兵、
+> 不得参与聚合 / P99 / 排序 / 告警阈值」**；决策记录补 C05 行、风险说明补第 11 条。
+> **不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法 / 异常码**（违规沿用 A12 / A8）；
+> 事件总表仍第 1~12 组。代码落点仅 `FileSize` / `OperationLog` 两处值域校验与四份注释。
+> 变更依据见 `12-本体变更单-V2.6至V2.7.md`。
 >
 > **C03 文档口径修订（本体 V2.6 不变）**：用户拍板 **方案 B**，把 `AuditLogAccessed` 从
 > 「领域事件总表」**移出**（总表收敛为第 1~12 组），单列「终止型事实（非领域事件）」小节；
@@ -563,7 +571,7 @@ classDiagram
     +fileName
     +storageKey: StorageKey
     +mimeType: MimeType
-    +fileSize: long
+    +fileSize: long > 0  [A23 款1]
     +uploadedBy: UserId
     +markDeleted()
   }
@@ -579,7 +587,7 @@ classDiagram
 |---|---|
 | 规约 | `FileTypeWhitelistSpec`、`FileSizeLimitSpec`（配额来自 Tenant 快照） |
 | 仓储 | `FileResourceRepository`：`findById` / `findByTenantAndBiz` / `save` |
-| 不变量 | A12 只存元数据；逻辑删除 + `FileDeleted` 事件驱动异步物理清理；storageKey 含租户前缀；**平台域不得访问真实租户文件**(A15)；**A22：重复 `markDeleted` 幂等（不发事件 / 不改 version），但 A1/A15 前置校验不得跳过** |
+| 不变量 | A12 只存元数据；逻辑删除 + `FileDeleted` 事件驱动异步物理清理；storageKey 含租户前缀；**平台域不得访问真实租户文件**(A15)；**A22：重复 `markDeleted` 幂等（不发事件 / 不改 version），但 A1/A15 前置校验不得跳过**；**A23 款 1（V2.7）：`fileSize > 0`，0 字节空文件为本体非法值，`FileSize` 构造期按 A12 拒绝；`FileSizeLimitSpec` 只管 C15 侧上界，二者正交** |
 
 **领域事件**：`FileUploaded`、`FileDeleted` → 存储清理、Audit。
 
@@ -599,7 +607,7 @@ classDiagram
     +operation
     +request: SanitizedRequest
     +resultStatus
-    +costMs
+    +costMs: long ∈ {-1} ∪ [0,+∞)  [A23 款2]
     +occurredAt
   }
   class LoginLog {
@@ -630,7 +638,7 @@ classDiagram
 |---|---|
 | 规约 | `SanitizationSpec`(A8)、`AppendOnlySpec`(A8：仓储只暴露 append)、**`AuditReadPermissionSpec`(A17 / V2.5 收紧：仅 AUDIT_ADMIN；**平台审计员仅读 `PLATFORM` 哨兵域自身日志、不得读任何真实租户日志（A15 优先）**；租户读本租户；SYS_ADMIN 与 SEC_ADMIN 零读权限)** |
 | 仓储 | `OperationLogRepository.append()`、`LoginLogRepository.append()`；查询走**独立的只读服务**，与写入仓储分离 |
-| 不变量 | **审计员读取日志的行为本身也入日志**（`AuditLogAccessed` **终止型事实**，防监守自盗）；不经 MQ 消费、不带 `eventId`，`logId` 唯一约束由 application / infrastructure 保证；登录日志同时记录 identityId + userId + activeDuty；**A17 不构成 A15 豁免通道，平台域成员不得读真实租户日志（V2.5）** |
+| 不变量 | **审计员读取日志的行为本身也入日志**（`AuditLogAccessed` **终止型事实**，防监守自盗）；不经 MQ 消费、不带 `eventId`，`logId` 唯一约束由 application / infrastructure 保证；登录日志同时记录 identityId + userId + activeDuty；**A17 不构成 A15 豁免通道，平台域成员不得读真实租户日志（V2.5）**；**A23 款 2（V2.7）：`costMs ∈ {-1} ∪ [0,+∞)`，`-1` = 未知 / 未采集哨兵且不得参与耗时聚合 / P99 / 排序 / 告警阈值，`0` = 真实瞬时，`< -1` 按 A8 拒绝；校验唯一落点是 `OperationLog` 私有构造（`create` / `restore` / `appendFromAccess` 共用），`AuditLogAccessed` 不重复校验** |
 
 **领域事件**：本上下文**无发布型领域事件**——`Audit` 在事件总表第 1~12 组中均为订阅方。
 `AuditLogAccessed` 是 **终止型事实（非领域事件）**：不实现 `DomainEvent`、不 `registerEvent`、
@@ -758,6 +766,7 @@ classDiagram
 | V2.6 / C02 | 写操作幂等口径 | **B**：值未变即幂等、不发事件，新增 **A22** 收敛 A7 / A19 / A21 先例；`config` 向 `file` 对齐；否决 A / C，详见 `11-本体变更单-V2.5至V2.6.md` |
 | C03 | 终止型事实在事件总表的文档口径 | **B**：`AuditLogAccessed` 移出事件总表（收敛为第 1~12 组），新增「终止型事实（非领域事件）」小节并给出编号映射；§7 与上下文交互图同步刷新。**本体零改动 / 代码零改动**，否决 A（保留行补注）与 C（只加旁注），详见 `backend/README-C03-终止型事实移出事件总表交付说明.md` |
 | C04 | `SystemConfig` 是否持久化租户归属 | **A**：不持久化，维持本体 §3 六属性；租户维度明文化为查询 / 事件 / 存储上下文，不得反向补为聚合字段；§8 新增「租户归属不落聚合」条款，唯一性与 A1 兜底移交 C08 / C09。**本体零改动 / 代码零改动 / 不升版 / 不出变更单**，否决 B（升 V2.7 加 DataProperty，会分叉「PLATFORM 层 `tenantId` 取值」子决策、与 A4-2 哨兵及 A15 交互）与 C（建模层加携带 `tenantId` 的值对象，踩「先写代码后补本体」红线），详见 `backend/README-C04-租户归属不落聚合交付说明.md` |
+| V2.7 / C05 | 数值值域边界（0 字节文件 / `costMs` 未知耗时） | **B + B + A**：主方向 **B**（升 V2.7 写入本体，否决 A 技术约束明文化 / C 全下沉策略端口）；第 1 拍 **B**（`fileSize > 0`，0 字节空文件为非法值，否决 A 允许 0 与助手倾向 C「准入归 C15」）；第 2 拍 **A**（`-1` 哨兵，否决 B 可空 `null` 全链路改造 / C `0` 兼作）。新增 **A23**（数值值域公理，两款），§6 / §7 不变量行与类图同步；异常码沿用 A12 / A8、不新增；与 C15 运维取值划清边界。**L0 五项全清零**，详见 `../12-本体变更单-V2.6至V2.7.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -775,3 +784,11 @@ classDiagram
     `ConfigScopeSpec` 候选集合若未按 `tenantId` 过滤会误抛 A10。该代价由台账 **C08**（调用上下文协议）
     与 **C09**（跨真实租户 A1 兜底落地层）承接，属已接受取舍；Step 4 生成仓储实现与 ACL 时须按
     §8「租户归属不落聚合」条款核对，**不得顺手给聚合补 `tenantId`**。
+11. 数值值域与带内哨兵（V2.7 / C05=B+B+A / A23）：款 1 由本体一锤定音禁止 0 字节空文件，
+    C15 配额策略**不得放宽**该下界（C04 提问中 A 方案设想的「空文件禁令归 C15」后路已封闭）；
+    款 2 的 `-1` 把「未知」塞进数值域，Step 4 报表 / APM / P99 / 排序 / 慢查询告警**必须先过滤 `-1`**，
+    否则平均值被拉负、未知被排到最前。A23 条文与 OWL 已写死
+    `-1 NOT IN {avg, percentile, sortKey, alertThreshold}` 与
+    `C15.operationalValues ∩ A23.numericDomains = ∅`；生成 DDL 时以
+    `file_size > 0` / `cost_ms >= -1` CHECK 落实，前端 TS 用 `number` + 注释标注 `-1` 语义，
+    **不引入新类型、不新增异常码**（违规沿用 A12 / A8）。属已接受取舍，不自行补「可空」改造。

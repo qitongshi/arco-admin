@@ -188,12 +188,15 @@ D 组裁决 4=A 当时把「第 13 组」的「异步」解释为**「查询链�
 | Q4 | `resultStatus` / `loginType` / `module` / `operation` / `activeDuty` 值域 | 本体未定义为受控枚举，按自由非空字符串处理 | 如需约束按裁决 1 模式补端口 / 字典，不进本体、不硬编码 |
 | Q5 | **只读查询投影的返回模型与查询仓储** | domain 不含查询契约（建模要求读写分离） | Step 4 定义只读投影，A17 鉴权复用本轮 `AuditReadPermissionSpec` |
 | Q6 | **`AuditLogAccessed` 留痕日志的 `module` / `operation` / `resultStatus` 取值** | 由 application 传入，domain 不硬编码 | Step 4 统一审计术语后固定，仍不进本体 |
-| Q7 | **`costMs` 非负** | 技术约束（本体未定义）按 A8 拒绝负值 | 若本体要求允许未知耗时（-1 哨兵）需另行升版 |
+| Q7 | **`costMs` 非负** | ✅ **已裁决方案 A / V2.7 闭环**：C05 第 2 拍选 A，本体新增 **A23 款 2** 明确 `costMs ∈ {-1} ∪ [0,+∞)`，`-1` = 未知 / 未采集哨兵且不得参与耗时聚合 / P99 / 排序 / 告警，`0` = 真实瞬时，`< -1` 按 A8 拒绝；`OperationLog` 校验改名为 `requireValidCostMs`，冒烟测试反转并新增 9 条断言 | 见 `../12-本体变更单-V2.6至V2.7.md`；异常码沿用 A8、不新增；`-1` 的报表过滤登记为 Step 4 已接受取舍 |
 
 > `config-service` Q1~Q4、`file-service` Q1~Q5 未被 D 组改动，仍挂 C 组。
 > **V2.5 刷新**：Q1 已由本体变更单闭环（属**公理条文修订**，故升版 V2.5，非新增概念）。
 > **C03 / 方案 B 刷新**：Q2 已闭环（建模文档级修订，本体未升版、代码零改动）。
-> Q3~Q7 仍挂 C 组 Step 4 前置清单，逐项按「本体 → DDD 模型 → 代码」处理。
+> **V2.7 刷新**：Q7 已由 C05 第 2 拍 **方案 A** 闭环——升本体 V2.7、新增 **A23 款 2**，
+> `OperationLog` 放行 `-1`、仍拒 `< -1`，异常码沿用 A8。Q7 当时的「技术约束，按 A8 拒绝负值 /
+> 若允许 -1 哨兵需另行升版」口径只作历史留痕，现行值域语义一律以本体 V2.7 / A23 为准。
+> Q3~Q6 仍挂 C 组 Step 4 前置清单，逐项按「本体 → DDD 模型 → 代码」处理。
 
 ---
 
@@ -235,7 +238,7 @@ A8 append-only 契约守卫 ~40、A17 独占读全分支 ~16、终止型事实 ~
 
 | 组 | 内容 | 状态 |
 |---|---|---|
-| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q2~Q4、file Q2~Q5、**audit Q3~Q7（config Q1 / file Q1 已由 V2.6 闭环，audit Q1 已由 V2.5 闭环，audit Q2 已由 C03 闭环）** | ⏳ Step 4 前 |
+| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q2~Q4、file Q2~Q5、**audit Q3~Q6（config Q1 / file Q1 已由 V2.6 闭环，audit Q1 已由 V2.5 闭环，audit Q2 已由 C03 闭环，file Q2 / audit Q7 已由 V2.7 / A23 闭环）** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
 | D | `config-service` / `file-service` / **`audit-service`（本轮）** | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（非真实待办） | ⏳ |

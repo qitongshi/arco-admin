@@ -52,7 +52,8 @@ public final class AuditQueryService {
      * @param module       留痕日志的 module（本体属性，由 application 传入，domain 不硬编码）
      * @param operation    留痕日志的 operation（同上）
      * @param resultStatus 本次查询的结果状态（本体属性，由 application 传入）
-     * @param costMs       本次查询耗时（本体属性）
+     * @param costMs       本次查询耗时（本体属性；**A23 款 2 / V2.7**：值域
+     *                     `{-1} ∪ [0,+∞)`，`-1` = 未知 / 未采集，`0` = 真实瞬时）
      * @param now          发生时刻
      * @return 终止型事实；application 负责把它落成一条 OperationLog
      * @throws DomainRuleViolation A17 —— 非 AUDIT_ADMIN 或越租户读取

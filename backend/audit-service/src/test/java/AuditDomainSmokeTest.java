@@ -28,7 +28,8 @@ import java.util.Set;
  * audit-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
  * 覆盖本体 A1 / A8（脱敏 + append-only）/ A17（独占读 + 防监守自盗）与建模 §7
- * 全部不变量；**V2.5 / C01=B 起，A17 读范围按 A15 优先收紧**（平台审计员仅读 PLATFORM 域）。
+ * 全部不变量；**V2.5 / C01=B 起，A17 读范围按 A15 优先收紧**（平台审计员仅读 PLATFORM 域）；
+ * **V2.7 / A23 款 2 起，`costMs ∈ {-1} ∪ [0,+∞)`，`-1` 为未知耗时哨兵**。
  * 并重点用反射把【裁决 4=A：终止型事实】的三条结构性保证钉死：
  *  ① AuditLogAccessed 不实现 DomainEvent；
  *  ② 两个日志聚合全程不产生可订阅事件；
@@ -264,6 +265,11 @@ public final class AuditDomainSmokeTest {
         check("留痕：条件摘要已脱敏", "***".equals(fact.request().requestParams()));
         check("留痕：URI 按策略保留", "/api/logs".equals(fact.request().requestUri()));
         check("留痕：costMs 透传", 12L == fact.costMs());
+        // A23 款2：query 传入 -1 未知耗时仍能产生终止型事实（值域校验在落库构造单点）
+        AuditLogAccessed unknownQuery = svc.query("F-9u", ok, cond, "audit", "query", "SUCCESS", -1L, NOW);
+        check("A23 款2：query 的 -1 未知耗时透传到事实", -1L == unknownQuery.costMs());
+        check("A23 款2：query 的 -1 经 appendFromAccess 落库保持",
+                -1L == OperationLog.appendFromAccess(unknownQuery).costMs());
         check("留痕：scope 透传", "PLATFORM".equals(fact.dutyScope()));
         check("留痕：target 透传", "PLATFORM".equals(fact.targetTenantId()));
         check("留痕：读取者 tenant 透传", "PLATFORM".equals(fact.tenantId()));
@@ -348,9 +354,31 @@ public final class AuditDomainSmokeTest {
                 "boom".equals(OperationLog.create(new LogId("OP-4"), "t1", "id-1", "u-1", "alice",
                         "user", "create", raw, "FAIL", "boom", 1L, spec, NOW).errorMsg()));
 
-        expectViolation("OperationLog：costMs 负数拒绝(A8)", "A8", () ->
+        // A23 款2 / V2.7：值域 {-1} ∪ [0,+∞)，-1 = 未知/未采集，0 = 真实瞬时
+        OperationLog unknown = OperationLog.create(new LogId("OP-U1"), "t1", "id-1", "u-1", "alice",
+                "user", "create", raw, "SUCCESS", "", -1L, spec, NOW);
+        check("A23 款2：costMs=-1 未知哨兵放行", -1L == unknown.costMs());
+        check("A23 款2：costMs=0 真实瞬时放行",
+                0L == OperationLog.create(new LogId("OP-U2"), "t1", "id-1", "u-1", "alice",
+                        "user", "create", raw, "SUCCESS", "", 0L, spec, NOW).costMs());
+        check("A23 款2：costMs 正值放行（既有行为不变）", 8L == log.costMs());
+        expectViolation("A23 款2：costMs < -1 拒绝(A8)", "A8", () ->
                 OperationLog.create(new LogId("OP-5"), "t1", "id-1", "u-1", "alice",
-                        "user", "create", raw, "SUCCESS", "", -1L, spec, NOW));
+                        "user", "create", raw, "SUCCESS", "", -2L, spec, NOW));
+        expectViolation("A23 款2：更小负值拒绝(A8)", "A8", () ->
+                OperationLog.create(new LogId("OP-5b"), "t1", "id-1", "u-1", "alice",
+                        "user", "create", raw, "SUCCESS", "", -999L, spec, NOW));
+        expectViolation("A23 款2：restore 的 costMs < -1 同样拒绝(A8)", "A8", () ->
+                OperationLog.restore(new LogId("OP-5c"), "t1", "id-1", "u-1", "alice",
+                        "user", "create", SanitizedRequest.of("/api/users", "POST", "***", "***", "***", "SH"),
+                        "SUCCESS", "", -2L, NOW, 1L));
+        // 终止型事实不重复校验，唯一落点是私有构造；-1 可穿透事实 → 落库链路
+        AuditLogAccessed unknownFact = new AuditLogAccessed("F-U", "PLATFORM", "id-1", "u-1", "alice",
+                "audit", "query", SanitizedRequest.of("/api/logs", "GET", "***", "***", "***", "CN"),
+                "SUCCESS", -1L, "PLATFORM", "PLATFORM", NOW);
+        check("A23 款2：终止型事实携带 -1 不提前校验", -1L == unknownFact.costMs());
+        check("A23 款2：appendFromAccess 落库后 -1 保持",
+                -1L == OperationLog.appendFromAccess(unknownFact).costMs());
         expectViolation("OperationLog：identityId 空白拒绝(A8)", "A8", () ->
                 OperationLog.create(new LogId("OP-6"), "t1", " ", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", 1L, spec, NOW));

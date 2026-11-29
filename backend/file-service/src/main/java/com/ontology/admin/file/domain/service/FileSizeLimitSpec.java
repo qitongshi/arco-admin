@@ -19,6 +19,11 @@ import java.util.Objects;
  * 全部封装在 {@link Ports.FileQuotaPort} 的 Step 4 ACL 实现内；
  * domain 只保留「{@code fileSize <= 允许上限}」这一条 A12 比较，
  * 不自行假设任何组合规则、不提前裁决 C 组「ACL 快照时效」待办。
+ *
+ * 【A23 / V2.7 边界】本规约只管 **C15 侧的配额上界**；`fileSize > 0` 的本体下界由
+ * {@link FileSize} 值对象在构造期保证，二者正交、不得互相覆盖：
+ * 策略端口返回的负值仍是「策略配置错误」fail-closed，与 A23 的值域违规按 A12 拒绝
+ * 使用同一异常码但语义不同。本轮**逻辑零改动**，仅刷新口径注释。
  */
 public final class FileSizeLimitSpec {
 

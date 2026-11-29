@@ -35,6 +35,12 @@ import java.util.Objects;
  *
  * 【不可变】record，字段全 final；不含任何二进制 / 明文敏感内容，
  * 查询条件摘要为已脱敏的 {@link SanitizedRequest}。
+ *
+ * 【A23 款 2 / V2.7】`costMs ∈ {-1} ∪ [0,+∞)`，`-1` = 未知 / 未采集哨兵、
+ * `0` = 真实瞬时耗时。本事实**刻意不重复校验** `costMs`：它是终止型事实，
+ * 唯一落库链路是 {@code OperationLog.appendFromAccess(fact)}，值域校验在
+ * `OperationLog` 私有构造单点执行（A8 违规码）。这样 `create` / `restore` /
+ * `appendFromAccess` 三条入口口径一致，也不会因为「事实先产生、后落库」出现两处判定。
  */
 public record AuditLogAccessed(
         String logId,

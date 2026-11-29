@@ -27,7 +27,8 @@ import java.util.Set;
  * file-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
  * 覆盖：A1（租户隔离 + storageKey 租户前缀）/ A12（只存元数据、类型白名单、
- * 大小上限、逻辑删除）/ A15（平台域隔离）/ A22（V2.6 写幂等与前置校验不跳过）、
+ * 大小上限、逻辑删除）/ A15（平台域隔离）/ A22（V2.6 写幂等与前置校验不跳过）/
+ * **A23 款 1（V2.7 `fileSize > 0`，0 字节空文件非法）**、
  * 建模 §6 聚合与事件契约，
  * 以及【裁决 A 复用】三处运维留白的策略注入与「零硬编码」禁令。
  *
@@ -94,11 +95,12 @@ public final class FileDomainSmokeTest {
         check("FileSize 按值相等", s512.equals(new FileSize(512L)));
         check("FileSize hashCode 一致", s512.hashCode() == new FileSize(512L).hashCode());
         check("FileSize toString", "512".equals(s512.toString()));
-        check("FileSize 0 字节不拒绝（Q2 未裁决，保守不静默拒绝）",
-                0L == new FileSize(0L).bytes());
-        check("FileSize Long.MAX_VALUE 可建",
+        expectViolation("A23 款1：0 字节空文件拒绝(A12)", "A12", () -> new FileSize(0L));
+        check("A23 款1：1 字节为最小合法值", 1L == new FileSize(1L).bytes());
+        check("A23 款1：Long.MAX_VALUE 可建",
                 Long.MAX_VALUE == new FileSize(Long.MAX_VALUE).bytes());
-        expectViolation("FileSize 负值拒绝(A12)", "A12", () -> new FileSize(-1L));
+        expectViolation("A23 款1：负值拒绝(A12)", "A12", () -> new FileSize(-1L));
+        expectViolation("A23 款1：更小负值拒绝(A12)", "A12", () -> new FileSize(-99L));
         check("FileSize 字段全 final", allFieldsFinal(FileSize.class));
 
         StorageKey key = new StorageKey("bucket-1", OBJECT_KEY);
@@ -254,7 +256,7 @@ public final class FileDomainSmokeTest {
 
     private static void testA12TypeAndSize() {
         FileSizeLimitSpec q1024 = quota(1024L);
-        check("A12：0 字节在 1024 上限内", q1024.isWithinLimit(new FileSize(0L), T1, "avatar"));
+        check("A12：1 字节在 1024 上限内", q1024.isWithinLimit(new FileSize(1L), T1, "avatar"));
         check("A12：null size 不通过", !q1024.isWithinLimit(null, T1, "avatar"));
         expectViolation("A12：null size 断言拒绝", "A12",
                 () -> q1024.assertWithinLimit(null, T1, "avatar"));
@@ -263,10 +265,17 @@ public final class FileDomainSmokeTest {
         check("A12：边界 1024 断言放行",
                 safe(() -> q1024.assertWithinLimit(new FileSize(1024L), T1, "avatar")));
 
+        // A23 款1：0 字节在值对象构造期即被拒，聚合 create 不会拿到非法 FileSize
+        expectViolation("A23 款1：create 传 0 字节在值对象构造期拒绝(A12)", "A12",
+                () -> create(T1, OBJECT_KEY, "image/png", 0L, T1,
+                        types("image/png"), q1024, prefix(STRICT)));
+        check("A23 款1：C15 上界策略与 A23 下界正交（1 字节仍受配额约束）",
+                !quota(0L).isWithinLimit(new FileSize(1L), T1, "avatar"));
+
         // 负配额 = 策略配置错误，fail-closed 一律拒绝
         FileSizeLimitSpec broken = quota(-1L);
-        check("A12：负配额时 0 字节也被拒（fail-closed）",
-                !broken.isWithinLimit(new FileSize(0L), T1, "avatar"));
+        check("A12：负配额时 1 字节也被拒（fail-closed）",
+                !broken.isWithinLimit(new FileSize(1L), T1, "avatar"));
         expectViolation("A12：负配额断言拒绝", "A12",
                 () -> broken.assertWithinLimit(new FileSize(1L), T1, "avatar"));
 

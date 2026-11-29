@@ -21,6 +21,10 @@ import java.util.Objects;
  *
  * 承载公理：
  *  - A8：append-only（字段全 final、无变更方法、不 registerEvent）；敏感字段写入前脱敏；
+ *  - **A23 款 2（V2.7）**：`costMs ∈ {-1} ∪ [0,+∞)`，`-1` 唯一表示「未知 / 未采集」且
+ *    不得参与耗时聚合 / P99 / 排序 / 告警阈值计算（Step 4 报表侧须先过滤）；`0` 为真实瞬时，
+ *    `< -1` 按 A8 拒绝。校验唯一落点是本类私有构造，`create` / `restore` / `appendFromAccess`
+ *    三条入口共用，`AuditLogAccessed` 终止型事实不重复校验；
  *  - A17：审计员读日志本身也入日志 —— 由 {@link #appendFromAccess(AuditLogAccessed)} 承接；
  *  - A15 / A1：tenantId 可空表示平台级，真实租户操作带归属租户，由查询侧做隔离。
  *
@@ -66,7 +70,7 @@ public final class OperationLog extends AggregateRoot<LogId> {
         this.request = Objects.requireNonNull(request, "request 不能为空");
         this.resultStatus = requireText(resultStatus, "resultStatus", "A8");
         this.errorMsg = truncate(errorMsg);
-        this.costMs = requireNonNegative(costMs);
+        this.costMs = requireValidCostMs(costMs);
         this.occurredAt = Objects.requireNonNull(occurredAt, "occurredAt 不能为空");
     }
 
@@ -131,9 +135,16 @@ public final class OperationLog extends AggregateRoot<LogId> {
         return raw.length() <= ERROR_MSG_MAX ? raw : raw.substring(0, ERROR_MSG_MAX);
     }
 
-    private static long requireNonNegative(long v) {
-        if (v < 0) {
-            throw new DomainRuleViolation("A8", "costMs 不得为负数");
+    /**
+     * 【A23 款 2 / V2.7】`costMs` 值域校验：合法值 = `{-1} ∪ [0,+∞)`。
+     * `-1` 是未知 / 未采集哨兵（沿用本体既有 `PLATFORM` 哨兵风格），`0` 是真实瞬时耗时，
+     * 二者语义可区分；`< -1` 为非法值。异常码仍报 A8，不新增异常码
+     * （C10「DomainRuleViolation → HTTP 统一映射表」尚未裁决，不得引入需映射的新编号）。
+     */
+    private static long requireValidCostMs(long v) {
+        if (v < -1L) {
+            throw new DomainRuleViolation("A8",
+                    "costMs 非法（A23 款2：允许 -1 未知哨兵或 >= 0）: " + v);
         }
         return v;
     }
