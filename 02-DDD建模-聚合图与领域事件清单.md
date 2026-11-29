@@ -51,6 +51,13 @@
 > **本体零改动**：公理 A1~A22、概念 / 属性 / 事件 / 枚举一律不变，故本体版本仍 **V2.6**、
 > 本文版本号不升；本轮**不改任何 `.java`**、不新增业务规则、不新增待办。
 > 裁决依据见 `backend/README-C03-终止型事实移出事件总表交付说明.md`。
+>
+> **C04 文档口径裁决（本体 V2.6 不变）**：用户拍板 **方案 A** —— `SystemConfig`
+> **不持久化租户归属**，维持本体 §3 六属性；租户维度正式定性为「查询 / 事件 / 存储上下文」，
+> 不是领域属性，不得反向补为聚合字段。§8 新增「租户归属不落聚合」条款，决策记录与风险说明同步刷新。
+> **本体零改动**：公理 A1~A22、概念 / 属性 / 关系一律不变，故本体版本仍 **V2.6**、
+> 本文版本号不升；本轮**不改任何 `.java`**、不升版、不出本体变更单、不新增业务规则与待办。
+> 裁决依据见 `backend/README-C04-租户归属不落聚合交付说明.md`。
 
 ---
 
@@ -657,8 +664,23 @@ classDiagram
 | 规约 | `ConfigTypeMatchSpec`、`ConfigScopeSpec`(A10)、**`PlatformDomainConfigSpec`(A15：scope=PLATFORM 仅平台域可读写)** |
 | 仓储 | `SystemConfigRepository`：`findByScopeAndKey` / `findAllEffective(tenantId)` / `save` |
 | 不变量 | `DutySeparationMatrix` **不落在 SystemConfig 里**（避免变成可运行时修改的配置），固化为不可变值对象；**A22：写入相同 `configValue` / `description` 幂等（不发 `ConfigChanged` / 不改 version），A10/A15 前置校验仍完整执行** |
+| 租户归属（C04 / 方案 A） | **不落聚合**：本体 §3 六属性无 `tenantId`，聚合严格同源；租户维度只作为查询参数、事件分区字段与 Step 4 存储层物理列存在，**不得反向补为聚合字段**。详见下节 |
 
 **领域事件**：`ConfigChanged` → 各上下文配置快照刷新、Audit。
+
+#### 租户归属不落聚合（C04 / 方案 A，正式裁决口径）
+
+| 项 | 口径 |
+|---|---|
+| 结论 | `SystemConfig` **不持久化 `tenantId`**；本体 §3 六属性（`configId / configKey / configValue / valueType / scope / description`）保持不变，§4 概念关系表亦未定义 `SystemConfig → Tenant` 归属关系 |
+| 租户维度落点 | 三处**上下文**：`findByScopeAndKey(scope, key, tenantId)` 查询参数、`findAllEffective(tenantId)` 查询参数、`ConfigChanged.tenantId()` 事件分区字段（`scope=PLATFORM` → A4-2 哨兵 `PLATFORM`；`scope=TENANT` → 调用上下文的真实租户 ID） |
+| Step 4 存储层 | 存储表可有 `tenant_id` 物理列用于按租户取回 TENANT 层配置，属**存储映射**；禁止把它反向推导为聚合属性，也禁止在 domain 新增携带 `tenantId` 的值对象 / 复合键（否则构成「先写代码后补本体」） |
+| 唯一性约束 | `(tenantId, scope, configKey)` 唯一性由 infrastructure 存储层保证；`ConfigScopeSpec.isSatisfiedBy` 仍按 `scope + configKey` 判「同层同键至多一条」，其候选集合**必须先按 `tenantId` 过滤**为单一租户视角，否则同键多租户会误抛 A10 |
+| A1 兜底 | 跨真实租户隔离属 A1，由 Step 4 查询上下文 / ACL 兜底（台账 **C09**）；`PlatformDomainConfigSpec` 只判「平台域 / 真实租户域」，不判「哪个真实租户」 |
+| 事件分区代价 | `ConfigChanged.tenantId` 取自调用上下文而非聚合固有状态；批量改 / 事件重放 / 补偿时的错配风险由台账 **C08**（调用上下文协议）与 **C09** 承接，**本轮不自行补机制、不新增待办** |
+
+> **本体零改动**：A1 / A10 / A15 / A4-2 条文一字未动；本裁决只把 config 交付说明 §四① 的
+> 「有主张的默认执行」升格为建模层正式口径，不是领域语义变化，故不升版、不出本体变更单。
 
 ---
 
@@ -735,6 +757,7 @@ classDiagram
 | V2.5 / C01 | A17 × A15 | **B**：A15 优先，平台审计员仅读 `PLATFORM` 哨兵域日志；否决 A / C，详见 `10-本体变更单-V2.4至V2.5.md` |
 | V2.6 / C02 | 写操作幂等口径 | **B**：值未变即幂等、不发事件，新增 **A22** 收敛 A7 / A19 / A21 先例；`config` 向 `file` 对齐；否决 A / C，详见 `11-本体变更单-V2.5至V2.6.md` |
 | C03 | 终止型事实在事件总表的文档口径 | **B**：`AuditLogAccessed` 移出事件总表（收敛为第 1~12 组），新增「终止型事实（非领域事件）」小节并给出编号映射；§7 与上下文交互图同步刷新。**本体零改动 / 代码零改动**，否决 A（保留行补注）与 C（只加旁注），详见 `backend/README-C03-终止型事实移出事件总表交付说明.md` |
+| C04 | `SystemConfig` 是否持久化租户归属 | **A**：不持久化，维持本体 §3 六属性；租户维度明文化为查询 / 事件 / 存储上下文，不得反向补为聚合字段；§8 新增「租户归属不落聚合」条款，唯一性与 A1 兜底移交 C08 / C09。**本体零改动 / 代码零改动 / 不升版 / 不出变更单**，否决 B（升 V2.7 加 DataProperty，会分叉「PLATFORM 层 `tenantId` 取值」子决策、与 A4-2 哨兵及 A15 交互）与 C（建模层加携带 `tenantId` 的值对象，踩「先写代码后补本体」红线），详见 `backend/README-C04-租户归属不落聚合交付说明.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -747,3 +770,8 @@ classDiagram
 7. 跨租户审计追溯通道缺失（V2.5 / C01=B）：平台审计员仅可读 `PLATFORM` 哨兵域日志，平台侧不能直接调阅真实租户日志；属已接受取舍，如需恢复须另走本体变更定义受控通道，禁止在 ACL / 代码里开后门。
 8. 写幂等后重复操作不再产生领域事件（V2.6 / C02=B / A22）：重复点击、轮询保存只有 `OperationLog` 留痕，订阅方收不到「又调用了一次」的通知；这是刻意取舍，Step 4 运维手册需写明排障时查审计日志而非事件流。
 9. 历史事件编号「第 13 组」仍散落在历史交付说明、变更单、`audit-service` 源码注释与本体 V2.0 上下文表中（C03 方案 B 按「本体零改动 / 代码零改动」未刷新）；本部分新增小节已给出编号映射，现行语义无歧义，Step 4 排障与生成 Outbox 配置时**以第 1~12 组为准**。
+10. 租户归属不落聚合（C04 / 方案 A）：`(tenantId, scope, configKey)` 唯一性、A1 跨真实租户隔离、
+    `ConfigChanged.tenantId` 事件分区的正确性**全部落在 Step 4 存储层 / 查询上下文 / ACL，domain 无兜底**；
+    `ConfigScopeSpec` 候选集合若未按 `tenantId` 过滤会误抛 A10。该代价由台账 **C08**（调用上下文协议）
+    与 **C09**（跨真实租户 A1 兜底落地层）承接，属已接受取舍；Step 4 生成仓储实现与 ACL 时须按
+    §8「租户归属不落聚合」条款核对，**不得顺手给聚合补 `tenantId`**。
