@@ -19,7 +19,7 @@
 | 上下文 | 本体留白 | 处理 |
 |---|---|---|
 | Config | `configKey` 取值集合 / 命名规范、是否允许运行时新增配置项 | `Ports.ConfigKeyCatalogPort` 注入策略，`ConfigKeyCatalogSpec` 收口，具体值留 Step 4 配置化 |
-| File | MIME 白名单、文件大小上限、配额键名 | ⏳ 未动，待该服务交付时按同一模式处理 |
+| File | MIME 白名单、文件大小上限、配额键名 | ✅ 已闭环（`README-Step3续-file-service领域层交付说明.md`），按同一策略注入模式处理 |
 | Audit | 脱敏字段清单、`AuditLogAccessed` 防递归口径 | ⏳ 未动，同上 |
 
 > `valueType` 值域、`ConfigScope` 值域**不是留白**：`STRING/NUMBER/BOOLEAN/JSON` 由建模 §8 明确，
@@ -156,11 +156,11 @@ A16 矩阵禁令 ~10、A15 平台域 ~24、A10 覆盖顺序 ~22、聚合创建/�
 |---|---|---|
 | C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、**新增：Q3 跨租户 A1 兜底、Q4 configKey 目录策略实现** | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
-| D | `config-service` ✅ **本轮闭环**；剩 `file-service` / `audit-service` 两个服务 domain | ⏳ 流程 A 排序后移 |
+| D | `config-service` ✅ **本轮闭环**、`file-service` ✅ 已闭环；剩 `audit-service` 1 个服务 domain | ⏳ 流程 A 排序后移 |
 | E | 历史留痕清理（非真实待办） | ⏳ |
 | — | GitHub 推送（待办清零 + 写权限） | ⏸ 未执行 |
 
 6 份历史 README + 4 份历史变更单中的 D 组待办表述已统一刷新为「config 已闭环、剩 2 个」。
 
-下一项按「一项一项来」单独拍板：`file-service` 还是 `audit-service` 先做，
-以及 Q1（幂等性）是否需要提前裁决。
+后续已按「一项一项来」拍板先做 `file-service`（见 `README-Step3续-file-service领域层交付说明.md`）；
+D 组现只剩 `audit-service`，Q1（幂等性）仍待单独裁决。
