@@ -1,3 +1,4 @@
+import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.common.domain.DomainEvent;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 import com.ontology.admin.common.domain.Repository;
@@ -60,6 +61,7 @@ public final class FileDomainSmokeTest {
         testEvents();
         testNoHardcodedBusinessRules();
         testRepositoryContract();
+        testC08CallContext();
 
         System.out.println("FileDomainSmokeTest: " + passed + " 项断言全部通过");
     }
@@ -290,19 +292,19 @@ public final class FileDomainSmokeTest {
         expectViolation("聚合 create：fileName 空白拒绝(A12)", "A12",
                 () -> FileResource.create(new FileId("F1"), T1, " ",
                         new StorageKey("b", OBJECT_KEY), new MimeType("image/png"),
-                        new FileSize(1L), "avatar", "u1", T1,
+                        new FileSize(1L), "avatar", "u1", cc(T1),
                         new PlatformDomainFileSpec(), prefix(STRICT),
                         types("image/png"), q1024, NOW));
         expectViolation("聚合 create：bizModule 空白拒绝(A12)", "A12",
                 () -> FileResource.create(new FileId("F1"), T1, "a.png",
                         new StorageKey("b", OBJECT_KEY), new MimeType("image/png"),
-                        new FileSize(1L), " ", "u1", T1,
+                        new FileSize(1L), " ", "u1", cc(T1),
                         new PlatformDomainFileSpec(), prefix(STRICT),
                         types("image/png"), q1024, NOW));
         expectViolation("聚合 create：uploadedBy 空白拒绝(A12)", "A12",
                 () -> FileResource.create(new FileId("F1"), T1, "a.png",
                         new StorageKey("b", OBJECT_KEY), new MimeType("image/png"),
-                        new FileSize(1L), "avatar", " ", T1,
+                        new FileSize(1L), "avatar", " ", cc(T1),
                         new PlatformDomainFileSpec(), prefix(STRICT),
                         types("image/png"), q1024, NOW));
     }
@@ -338,7 +340,7 @@ public final class FileDomainSmokeTest {
                 && "contract".equals(restored.bizModule()));
         check("restore：不发事件", restored.pullDomainEvents().isEmpty());
         check("restore：已删除聚合再次 markDeleted 幂等", safe(() -> {
-            restored.markDeleted(T1, new PlatformDomainFileSpec(), NOW);
+            restored.markDeleted(cc(T1), new PlatformDomainFileSpec(), NOW);
         }));
         check("restore：幂等删除仍不发事件", restored.pullDomainEvents().isEmpty());
         check("restore：幂等删除不改 version", 7L == restored.version());
@@ -350,7 +352,7 @@ public final class FileDomainSmokeTest {
         FileResource f = okCreate();
         f.pullDomainEvents();                       // 清掉上传事件
 
-        f.markDeleted(T1, new PlatformDomainFileSpec(), NOW);
+        f.markDeleted(cc(T1), new PlatformDomainFileSpec(), NOW);
         check("删除：isDeleted 置位", f.isDeleted());
         check("删除：version 递增至 2", 2L == f.version());
         java.util.List<DomainEvent> events = f.pullDomainEvents();
@@ -363,14 +365,14 @@ public final class FileDomainSmokeTest {
         check("删除：事件 tenantId", T1.equals(deleted.tenantId()));
 
         // A22 / V2.6：重复删除是「值未变」的幂等写命令，不发事件、不改 version
-        f.markDeleted(T1, new PlatformDomainFileSpec(), NOW);
+        f.markDeleted(cc(T1), new PlatformDomainFileSpec(), NOW);
         check("删除：重复调用仍 isDeleted", f.isDeleted());
         check("删除：重复调用不发事件", f.pullDomainEvents().isEmpty());
         check("删除：重复调用不改 version", 2L == f.version());
 
         // A22 明文：幂等分支也不得跳过前置校验，否则已删除文件会变成跨租户探测通道
         expectViolation("A22：已删除后跨租户调用仍抛 A1（前置校验不跳过）", "A1",
-                () -> f.markDeleted(T2, new PlatformDomainFileSpec(), NOW));
+                () -> f.markDeleted(cc(T2), new PlatformDomainFileSpec(), NOW));
         check("A22：已删除后跨租户拒绝不发事件", f.pullDomainEvents().isEmpty());
         check("A22：已删除后跨租户拒绝不改 version", 2L == f.version());
 
@@ -378,10 +380,10 @@ public final class FileDomainSmokeTest {
         FileResource g = okCreate();
         g.pullDomainEvents();
         expectViolation("删除：跨真实租户拒绝(A1)", "A1",
-                () -> g.markDeleted(T2, new PlatformDomainFileSpec(), NOW));
+                () -> g.markDeleted(cc(T2), new PlatformDomainFileSpec(), NOW));
         check("删除：A1 拒绝后未置位", !g.isDeleted());
         expectViolation("删除：平台域越权拒绝(A15)", "A15",
-                () -> g.markDeleted(PLATFORM, new PlatformDomainFileSpec(), NOW));
+                () -> g.markDeleted(cc(PLATFORM), new PlatformDomainFileSpec(), NOW));
         check("删除：A15 拒绝后未置位", !g.isDeleted());
         check("删除：拒绝路径不发事件", g.pullDomainEvents().isEmpty());
         check("删除：拒绝路径不改 version", 1L == g.version());
@@ -413,7 +415,7 @@ public final class FileDomainSmokeTest {
         check("事件：载荷不含 storageKey（上传不需清理）", !up.containsKey("storageKey"));
         check("事件：载荷不可变", isUnmodifiableMap(up));
 
-        f.markDeleted(T1, new PlatformDomainFileSpec(), NOW);
+        f.markDeleted(cc(T1), new PlatformDomainFileSpec(), NOW);
         DomainEvent del = f.pullDomainEvents().get(0);
         check("事件：删除 eventType", "FileDeleted".equals(del.eventType()));
         check("事件：删除 aggregateId", "F1".equals(del.aggregateId()));
@@ -495,11 +497,73 @@ public final class FileDomainSmokeTest {
         check("仓储：无恢复方法", !hasMethod(repo, "restoreDeleted"));
     }
 
+    // ---------- C08：统一调用上下文协议（方案 A + 子决策 1 A） ----------
+
+    private static void testC08CallContext() {
+        // ① 两个 domain 入口统一接收 CallContext（唯一注入通道）
+        check("C08：FileResource.create 第 9 参为 CallContext",
+                paramType(FileResource.class, "create", 14, 8) == CallContext.class);
+        check("C08：markDeleted 第 1 参为 CallContext",
+                paramType(FileResource.class, "markDeleted", 3, 0) == CallContext.class);
+        // ② 规约签名刻意不变：保留裸字符串的第二层 fail-closed 防御
+        check("C08：PlatformDomainFileSpec.assertAccessible 仍收 String",
+                paramType(PlatformDomainFileSpec.class, "assertAccessible", 2, 0) == String.class);
+
+        // ③ 两个入口都拒绝 null CallContext
+        expectViolation("C08：create 的 CallContext 为 null 拒绝", "", () -> FileResource.create(
+                new FileId("F-N1"), T1, "a.png", new StorageKey("bucket-1", OBJECT_KEY),
+                new MimeType("image/png"), new FileSize(1L), "avatar", "u1", null,
+                new PlatformDomainFileSpec(), prefix(STRICT), types("image/png"), quota(1024L), NOW));
+        FileResource f = okCreate();
+        f.pullDomainEvents();
+        expectViolation("C08：markDeleted 的 CallContext 为 null 拒绝", "", () ->
+                f.markDeleted(null, new PlatformDomainFileSpec(), NOW));
+        check("C08：null 上下文拒绝后聚合状态不变", !f.isDeleted() && 1L == f.version());
+
+        // ④ 无会话态上下文：A15 / A1 仍按 requesterTenantId 判定，事件取本体属性
+        CallContext sys = CallContext.forSystemOperation(CallContext.TENANT, T1);
+        FileResource sysFile = FileResource.create(
+                new FileId("F-SYS"), T1, "a.png", new StorageKey("bucket-1", OBJECT_KEY),
+                new MimeType("image/png"), new FileSize(1L), "avatar", "u1", sys,
+                new PlatformDomainFileSpec(), prefix(STRICT), types("image/png"), quota(1024L), NOW);
+        DomainEvent ev = sysFile.pullDomainEvents().get(0);
+        check("C08：系统态上传事件 tenantId 仍取本体 tenantId", T1.equals(ev.tenantId()));
+        check("C08：系统态上传事件 identityId 恒空串", "".equals(ev.identityId()));
+        check("C08：系统态上传事件 dutyScope 恒空串", "".equals(ev.dutyScope()));
+        check("C08：系统态上下文可显式构造且为系统触发", sys.isSystemTriggered());
+
+        // ⑤ A1 判定只取 requesterTenantId（跨真实租户兜底仍由 C09 承接）
+        expectViolation("C08：A1 只取 CallContext.requesterTenantId()", "A1", () ->
+                FileResource.create(new FileId("F-X"), T1, "a.png",
+                        new StorageKey("bucket-1", OBJECT_KEY), new MimeType("image/png"),
+                        new FileSize(1L), "avatar", "u1",
+                        CallContext.of("id", "u", "a", "SYS_ADMIN", CallContext.TENANT, T2),
+                        new PlatformDomainFileSpec(), prefix(STRICT),
+                        types("image/png"), quota(1024L), NOW));
+    }
+
+    /** 反射取指定 arity 方法的第 index 个参数类型，钉死 C08 的签名形状 */
+    private static Class<?> paramType(Class<?> type, String method, int arity, int index) {
+        for (Method m : type.getDeclaredMethods()) {
+            if (m.getName().equals(method) && m.getParameterCount() == arity) {
+                return m.getParameterTypes()[index];
+            }
+        }
+        return null;
+    }
+
     // ---------- 测试基建 ----------
 
     private static FileTypeWhitelistSpec types(String... allowed) {
         Set<String> set = Set.of(allowed);
         return new FileTypeWhitelistSpec(m -> set.contains(m.value()));
+    }
+
+    /** 【C08 / 方案 A】测试夹具：把裸租户域字符串组装为统一调用上下文。 */
+    private static CallContext cc(String tenantId) {
+        return CallContext.of("id-file", "u-file", "file-tester", "SYS_ADMIN",
+                "PLATFORM".equals(tenantId) ? CallContext.PLATFORM : CallContext.TENANT,
+                tenantId);
     }
 
     private static FileSizeLimitSpec quota(long max) {
@@ -517,7 +581,7 @@ public final class FileDomainSmokeTest {
         return FileResource.create(
                 new FileId("F1"), tenant, "a.png",
                 new StorageKey("bucket-1", objectKey),
-                new MimeType(mime), new FileSize(size), "avatar", "u1", requester,
+                new MimeType(mime), new FileSize(size), "avatar", "u1", cc(requester),
                 new PlatformDomainFileSpec(), prefixSpec, typeSpec, sizeSpec, NOW);
     }
 

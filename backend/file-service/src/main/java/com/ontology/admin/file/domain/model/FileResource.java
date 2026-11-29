@@ -1,6 +1,7 @@
 package com.ontology.admin.file.domain.model;
 
 import com.ontology.admin.common.domain.AggregateRoot;
+import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 import com.ontology.admin.file.domain.event.FileEvents;
 import com.ontology.admin.file.domain.model.shared.FileId;
@@ -71,8 +72,11 @@ public final class FileResource extends AggregateRoot<FileId> {
      * ① A15/A1 域隔离 → ② A1 storageKey 租户前缀 → ③ A12 类型白名单 → ④ A12 大小上限 → ⑤ 发事实。
      * 任一失败都不产生聚合、不发事件。
      *
-     * {@code requesterTenantId} 是调用上下文（本体 FileResource 无「操作人」属性），
-     * 与 config-service 的同款口径；跨真实租户兜底见交付说明待确认项 Q4。
+     * 【C08 / 方案 A】{@link CallContext} 是统一调用上下文（本体 {@code FileResource}
+     * 无「操作人」属性），由 <strong>application 单一装配点</strong>从会话态解析后显式传入；
+     * A15 / A1 判定只取 {@link CallContext#requesterTenantId()}，其余身份字段供
+     * application / A8 留痕 / Step 4 ACL 使用，domain 不假设来源、不读会话、不开放端口。
+     * 与 config-service 同款口径；跨真实租户 A1 兜底落地层仍由台账 **C09** 承接。
      */
     public static FileResource create(
             FileId id,
@@ -83,7 +87,7 @@ public final class FileResource extends AggregateRoot<FileId> {
             FileSize fileSize,
             String bizModule,
             String uploadedBy,
-            String requesterTenantId,
+            CallContext callContext,
             PlatformDomainFileSpec domainSpec,
             StorageKeyTenantPrefixSpec prefixSpec,
             FileTypeWhitelistSpec typeSpec,
@@ -96,8 +100,9 @@ public final class FileResource extends AggregateRoot<FileId> {
         Objects.requireNonNull(typeSpec, "FileTypeWhitelistSpec 不能为空");
         Objects.requireNonNull(sizeSpec, "FileSizeLimitSpec 不能为空");
         Objects.requireNonNull(now, "occurredAt 不能为空");
+        Objects.requireNonNull(callContext, "CallContext 不能为空（C08 唯一注入通道）");
 
-        domainSpec.assertAccessible(requesterTenantId, tenantId);          // A15 / A1
+        domainSpec.assertAccessible(callContext.requesterTenantId(), tenantId);          // A15 / A1
         prefixSpec.assertCompliant(storageKey, tenantId);                   // A1
         typeSpec.assertAllowed(mimeType);                                   // A12 类型
         sizeSpec.assertWithinLimit(fileSize, tenantId, bizModule);          // A12 大小
@@ -121,12 +126,13 @@ public final class FileResource extends AggregateRoot<FileId> {
      * 域隔离校验即便在幂等分支也照常执行（A22 明文要求前置校验不得跳过），
      * 避免删除接口被用作跨租户探测。
      */
-    public void markDeleted(String requesterTenantId,
+    public void markDeleted(CallContext callContext,
                             PlatformDomainFileSpec domainSpec,
                             Instant now) {
         Objects.requireNonNull(domainSpec, "PlatformDomainFileSpec 不能为空");
         Objects.requireNonNull(now, "occurredAt 不能为空");
-        domainSpec.assertAccessible(requesterTenantId, tenantId);           // A15 / A1
+        Objects.requireNonNull(callContext, "CallContext 不能为空（C08 唯一注入通道）");
+        domainSpec.assertAccessible(callContext.requesterTenantId(), tenantId);           // A15 / A1
         if (deleted) {
             return;
         }

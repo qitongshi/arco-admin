@@ -196,7 +196,16 @@ D 组裁决 4=A 当时把「第 13 组」的「异步」解释为**「查询链�
 > **V2.7 刷新**：Q7 已由 C05 第 2 拍 **方案 A** 闭环——升本体 V2.7、新增 **A23 款 2**，
 > `OperationLog` 放行 `-1`、仍拒 `< -1`，异常码沿用 A8。Q7 当时的「技术约束，按 A8 拒绝负值 /
 > 若允许 -1 哨兵需另行升版」口径只作历史留痕，现行值域语义一律以本体 V2.7 / A23 为准。
-> Q3~Q6 仍挂 C 组 Step 4 前置清单，逐项按「本体 → DDD 模型 → 代码」处理。
+> Q3~Q6 仍挂 C 组 Step 4 前置清单，逐项按「本体 → DDD 模型 → 代码」处理。（**本行只作历史留痕**）
+>
+> **【C08 修订注记 · 历史留痕】** **Q3 已由 C08 方案 A 闭环**：`requesterDuty` / `dutyScope` /
+> `requesterTenantId` 等「谁在调用」六字段统一由 application **单一装配点**从会话态解析为
+> `common-domain` 的不可变 `CallContext` 后显式传入；`AuditReadContext` 改为组合
+> `CallContext + targetTenantId` 并保留 7 参便利重载；domain **不读会话 / 不读 ThreadLocal /
+> 不开放新端口**，`AuditReadPermissionSpec` 仍是 A17 / A15 一致性判定的唯一落点
+> （C08 子决策 2 · 规约单点判定）。领域事件 `identityId()` / `dutyScope()` 恒空串 +
+> A8 trace 补齐口径**不变**。**本体零改动（仍 V2.8）**，详见
+> `README-C08-调用上下文协议交付说明.md`。**Q4~Q6 仍挂 C 组**，不在本项闭环。
 
 ---
 

@@ -40,6 +40,14 @@ D 组交付时把「聚合不带 `tenantId`」当作**有主张的默认执行**
 `ConfigChanged.tenantId` 事件分区的正确性**全部落在 Step 4**，domain 无兜底。这不是遗留黑洞，而是显式移交
 台账里本就在等的 **C08**（调用上下文协议）与 **C09**（跨真实租户 A1 兜底落地层）；本轮**不新增待办、不提前裁决这两项**。
 
+**【C08 修订注记 · 历史留痕】** 上段中 **`ConfigChanged.tenantId` 事件分区的正确性已由后续 C08 方案 A 闭环**：
+唯一来源为 `CallContext.requesterTenantId()`，无会话态由 application 用
+`forSystemOperation(dutyScope, targetTenantId)` 显式指定目标租户，禁止隐式兜底；
+测试已断言「显式目标租户决定事件 `tenantId`」。**`(tenantId, scope, configKey)` 唯一性与
+A1 跨真实租户隔离仍由 C09 承接**，C08 未提前裁决该项。本文 §四「事件分区代价」行与 §五
+「台账 C08 / C09 仍为 ⏳ 待拍板」等表述**只作本轮历史留痕**，现行状态一律以
+`../09-Step4前置-C组待办台账.md` 与 `README-C08-调用上下文协议交付说明.md` 为准。
+
 ---
 
 ## 二、交付清单

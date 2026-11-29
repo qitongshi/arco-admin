@@ -1,6 +1,7 @@
 package com.ontology.admin.config.domain.model;
 
 import com.ontology.admin.common.domain.AggregateRoot;
+import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.config.domain.event.ConfigEvents;
 import com.ontology.admin.config.domain.model.shared.ConfigChangeType;
 import com.ontology.admin.config.domain.model.shared.ConfigId;
@@ -58,6 +59,12 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
      * 新建配置项。校验顺序刻意固定：
      * ① A16 本体禁令 → ② 裁决 A 目录策略 → ③ A10 类型匹配 → ④ A15 域隔离 → ⑤ 发事实。
      * 任一失败都不产生聚合、不发事件。
+     *
+     * 【C08 / 方案 A】{@link CallContext} 由 <strong>application 单一装配点</strong>从会话态
+     * 解析后显式传入，A15 判定只取 {@link CallContext#requesterTenantId()}；其余身份字段
+     * 供 application / A8 留痕 / Step 4 ACL 使用，domain 不假设来源、不读会话、不开放端口。
+     * 批量改 / 重放 / 补偿由 {@code forSystemOperation(dutyScope, targetTenantId)}
+     * <strong>显式指定目标租户</strong>，{@code ConfigChanged.tenantId} 随之确定（C04 错配闭环）。
      */
     public static SystemConfig create(
             ConfigId id,
@@ -65,7 +72,7 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
             TypedValue value,
             ConfigScope scope,
             String description,
-            String requesterTenantId,
+            CallContext callContext,
             ConfigKeyCatalogSpec catalogSpec,
             DutySeparationMatrixGuardSpec matrixGuard,
             ConfigTypeMatchSpec typeMatchSpec,
@@ -81,15 +88,16 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
         Objects.requireNonNull(typeMatchSpec, "ConfigTypeMatchSpec 不能为空");
         Objects.requireNonNull(domainSpec, "PlatformDomainConfigSpec 不能为空");
         Objects.requireNonNull(now, "occurredAt 不能为空");
+        Objects.requireNonNull(callContext, "CallContext 不能为空（C08 唯一注入通道）");
 
         matrixGuard.assertNotMatrix(key);          // A16：即使目录放行也拒绝
         catalogSpec.assertCreatable(key);          // 裁决 A：策略注入，不硬编码
         typeMatchSpec.assertMatched(value);        // A10
-        domainSpec.assertScopeAccessible(requesterTenantId, scope);   // A15
+        domainSpec.assertScopeAccessible(callContext.requesterTenantId(), scope);   // A15
 
         SystemConfig config = new SystemConfig(id, key, value, scope, description);
         config.registerEvent(config.changed(
-                ConfigChangeType.CREATED, requesterTenantId, now));
+                ConfigChangeType.CREATED, callContext, now));
         return config;
     }
 
@@ -106,21 +114,22 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
      * A8 的 {@code OperationLog} 留痕，不靠重复的领域事件承载。
      * 判定按 {@link TypedValue#equals(Object)} 的 {@code valueType + rawValue}。
      */
-    public void changeValue(TypedValue newValue, String requesterTenantId,
+    public void changeValue(TypedValue newValue, CallContext callContext,
                             ConfigKeyCatalogSpec catalogSpec,
                             PlatformDomainConfigSpec domainSpec, Instant now) {
         Objects.requireNonNull(newValue, "configValue 不能为空");
         Objects.requireNonNull(catalogSpec, "ConfigKeyCatalogSpec 不能为空");
         Objects.requireNonNull(domainSpec, "PlatformDomainConfigSpec 不能为空");
         Objects.requireNonNull(now, "occurredAt 不能为空");
+        Objects.requireNonNull(callContext, "CallContext 不能为空（C08 唯一注入通道）");
 
-        domainSpec.assertAccessible(requesterTenantId, this);   // A15
+        domainSpec.assertAccessible(callContext.requesterTenantId(), this);   // A15
         catalogSpec.assertKnown(configKey);                     // 策略收紧后不得再改值
         if (configValue.equals(newValue)) {                     // A22：同值幂等
             return;                                             // 不发事件 ⇒ 不 bumpVersion
         }
         this.configValue = newValue;
-        registerEvent(changed(ConfigChangeType.VALUE_CHANGED, requesterTenantId, now));
+        registerEvent(changed(ConfigChangeType.VALUE_CHANGED, callContext, now));
     }
 
     /**
@@ -129,21 +138,22 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
      * 【A22 / V2.6】{@code null} 归一化为 {@code ""} 后与当前描述比较，相同则幂等早退；
      * 该判定口径由 A22「值未变即幂等」直接给出，不是新增业务规则。
      */
-    public void changeDescription(String newDescription, String requesterTenantId,
+    public void changeDescription(String newDescription, CallContext callContext,
                                   ConfigKeyCatalogSpec catalogSpec,
                                   PlatformDomainConfigSpec domainSpec, Instant now) {
         Objects.requireNonNull(catalogSpec, "ConfigKeyCatalogSpec 不能为空");
         Objects.requireNonNull(domainSpec, "PlatformDomainConfigSpec 不能为空");
         Objects.requireNonNull(now, "occurredAt 不能为空");
+        Objects.requireNonNull(callContext, "CallContext 不能为空（C08 唯一注入通道）");
 
-        domainSpec.assertAccessible(requesterTenantId, this);
+        domainSpec.assertAccessible(callContext.requesterTenantId(), this);
         catalogSpec.assertKnown(configKey);
         String normalized = newDescription == null ? "" : newDescription;
         if (description.equals(normalized)) {                   // A22：同描述幂等
             return;                                             // 不发事件 ⇒ 不 bumpVersion
         }
         this.description = normalized;
-        registerEvent(changed(ConfigChangeType.DESCRIPTION_CHANGED, requesterTenantId, now));
+        registerEvent(changed(ConfigChangeType.DESCRIPTION_CHANGED, callContext, now));
     }
 
     /** infrastructure 从持久化重建完整聚合；重建不是业务事实，不发事件 */
@@ -154,11 +164,18 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
         return config;
     }
 
+    /**
+     * 【C08 / C04 错配闭环】事件分区 {@code tenantId} 唯一来源是
+     * {@link CallContext#requesterTenantId()}：{@code scope=PLATFORM} 取 A4-2 哨兵，
+     * {@code scope=TENANT} 取调用上下文显式指定的目标租户；批量改 / 重放 / 补偿不再
+     * 隐式取「当前登录态」。事件契约（5 键载荷、{@code identityId()} / {@code dutyScope()}
+     * 恒空串）<strong>一字不变</strong>。
+     */
     private ConfigEvents.ConfigChanged changed(ConfigChangeType changeType,
-                                                String requesterTenantId, Instant now) {
+                                                CallContext callContext, Instant now) {
         String eventTenantId = scope.isPlatform()
                 ? PlatformDomainConfigSpec.PLATFORM_TENANT_ID
-                : requesterTenantId;
+                : callContext.requesterTenantId();
         return new ConfigEvents.ConfigChanged(
                 id().value(), configKey.value(), configValue.valueType().name(),
                 scope.name(), changeType.name(), eventTenantId, now);

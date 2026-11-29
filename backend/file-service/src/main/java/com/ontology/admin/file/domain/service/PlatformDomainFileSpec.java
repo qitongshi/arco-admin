@@ -19,6 +19,12 @@ import java.util.Objects;
  * 【边界】本规约只管「文件实体的直接读写」。异步物理清理订阅
  * {@code FileDeleted} 属 infrastructure 内部行为，不经过请求方域鉴权，
  * 不受本规约约束（否则会凭空造出「清理器无法删除租户文件」的规则）。
+ *
+ * 【C08 / 方案 A · 签名刻意不变】本规约继续接收<strong>裸字符串</strong>
+ * {@code requesterTenantId}（由聚合从 {@code CallContext.requesterTenantId()} 取出后传入）：
+ * 统一的是<strong>调用上下文的注入载体</strong>，不是所有方法的参数形状。
+ * 保留裸字符串使 A1 / A15 的 fail-closed 防御成为值对象之外的<strong>第二层</strong>，
+ * 空串 / 空白 / {@code null} 仍在此被拒，不因引入 {@code CallContext} 而被绕过。
  */
 public final class PlatformDomainFileSpec {
 

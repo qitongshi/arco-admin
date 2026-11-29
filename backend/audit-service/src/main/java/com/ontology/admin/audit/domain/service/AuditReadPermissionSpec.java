@@ -26,10 +26,14 @@ import java.util.Objects;
  * permission-service 的 {@code AdminDutyType} / {@code DutyScope}）；它们属于领域语义，
  * 不是部署时可调参数，故可在本规约内以常量表达，不违反裁决 1「运维取值外置」。
  *
- * 【C 组来源顺延】requesterDuty / dutyScope 的解析（A16 identityIdOf 映射）
- * 由 application 在 Step 4 完成，本规约只接已解析的字符串，不自行假设映射。
- * {@code dutyScope} 与 {@code requesterTenantId} 的一致性校验同属 C08 调用上下文协议，
- * 本版不提前裁决。
+ * 【C08 / 方案 A 已闭环】{@code requesterDuty} / {@code dutyScope} 的解析由
+ * <strong>application 单一装配点</strong>从会话态完成并组装为共享 {@code CallContext}；
+ * {@code AuditReadContext} 现为 {@code CallContext + targetTenantId} 的组合。
+ * 本规约只接已解析的字符串，不自行假设映射、不读会话、不开放端口。
+ * **一致性校验归属（C08 子决策 2 · 规约单点判定）**：{@code dutyScope} 值域与
+ * {@code dutyScope ↔ requesterTenantId ↔ targetTenantId} 的业务一致性
+ * **单点在本规约 ②③ 分支**（A17 / {@code Axiom: AuditIsolation}），
+ * application 不重复实现、不省略；{@code CallContext} 只保证结构性自洽与不可变。
  *
  * 【A15 / A17 张力已闭环】V2.4 曾按 A17 字面放行任意 targetTenantId，并在交付说明 §五 Q1
  * 登记「未自行消除张力，若收紧须升本体」。V2.5 由用户裁决方案 B（A15 优先）后，

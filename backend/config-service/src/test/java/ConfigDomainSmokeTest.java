@@ -1,3 +1,4 @@
+import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.common.domain.DomainEvent;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 import com.ontology.admin.config.domain.event.ConfigEvents;
@@ -45,6 +46,7 @@ public final class ConfigDomainSmokeTest {
         testEvents();
         testNoHardcodedBusinessRules();
         testRepositoryContract();
+        testC08CallContext();
 
         System.out.println("ConfigDomainSmokeTest: " + passed + " 项断言全部通过");
     }
@@ -171,7 +173,7 @@ public final class ConfigDomainSmokeTest {
                 new FakeCatalog(Set.of("unrelated.key"), false, true));
         expectViolation("裁决A：策略收紧后 changeValue 被拒(A10)", "A10",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
-                        "t1", tightened, new PlatformDomainConfigSpec(), NOW));
+                        cc("t1"), tightened, new PlatformDomainConfigSpec(), NOW));
         check("裁决A：拒绝改值后原值未变", "true".equals(cfg.rawValue()));
     }
 
@@ -247,7 +249,7 @@ public final class ConfigDomainSmokeTest {
                 ConfigScope.PLATFORM, "PLATFORM", open);
         SystemConfig tenantLayer = SystemConfig.create(
                 new ConfigId("C-T"), k, new TypedValue(ValueType.BOOLEAN, "false"),
-                ConfigScope.TENANT, "租户覆盖", "t1", open,
+                ConfigScope.TENANT, "租户覆盖", cc("t1"), open,
                 new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
                 new PlatformDomainConfigSpec(), NOW);
 
@@ -299,7 +301,7 @@ public final class ConfigDomainSmokeTest {
         SystemConfig cfg = SystemConfig.create(
                 new ConfigId("C-1"), new ConfigKey("login.captcha.enabled"),
                 new TypedValue(ValueType.BOOLEAN, "true"), ConfigScope.PLATFORM,
-                "登录验证码开关", "PLATFORM", open,
+                "登录验证码开关", cc("PLATFORM"), open,
                 new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
                 new PlatformDomainConfigSpec(), NOW);
 
@@ -325,27 +327,27 @@ public final class ConfigDomainSmokeTest {
         // 参数校验
         expectViolation("create：configId 空拒绝", "", () -> SystemConfig.create(
                 null, new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", open, new DutySeparationMatrixGuardSpec(),
+                ConfigScope.TENANT, "", cc("t1"), open, new DutySeparationMatrixGuardSpec(),
                 new ConfigTypeMatchSpec(), new PlatformDomainConfigSpec(), NOW));
         expectViolation("create：configKey 空拒绝", "", () -> SystemConfig.create(
                 new ConfigId("C"), null, new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", open, new DutySeparationMatrixGuardSpec(),
+                ConfigScope.TENANT, "", cc("t1"), open, new DutySeparationMatrixGuardSpec(),
                 new ConfigTypeMatchSpec(), new PlatformDomainConfigSpec(), NOW));
         expectViolation("create：catalogSpec 空拒绝", "", () -> SystemConfig.create(
                 new ConfigId("C"), new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", null, new DutySeparationMatrixGuardSpec(),
+                ConfigScope.TENANT, "", cc("t1"), null, new DutySeparationMatrixGuardSpec(),
                 new ConfigTypeMatchSpec(), new PlatformDomainConfigSpec(), NOW));
         expectViolation("create：matrixGuard 空拒绝", "", () -> SystemConfig.create(
                 new ConfigId("C"), new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", open, null,
+                ConfigScope.TENANT, "", cc("t1"), open, null,
                 new ConfigTypeMatchSpec(), new PlatformDomainConfigSpec(), NOW));
         expectViolation("create：typeMatchSpec 空拒绝", "", () -> SystemConfig.create(
                 new ConfigId("C"), new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", open, new DutySeparationMatrixGuardSpec(),
+                ConfigScope.TENANT, "", cc("t1"), open, new DutySeparationMatrixGuardSpec(),
                 null, new PlatformDomainConfigSpec(), NOW));
         expectViolation("create：domainSpec 空拒绝", "", () -> SystemConfig.create(
                 new ConfigId("C"), new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
-                ConfigScope.TENANT, "", "t1", open, new DutySeparationMatrixGuardSpec(),
+                ConfigScope.TENANT, "", cc("t1"), open, new DutySeparationMatrixGuardSpec(),
                 new ConfigTypeMatchSpec(), null, NOW));
 
         // restore 不发事件
@@ -365,7 +367,7 @@ public final class ConfigDomainSmokeTest {
         SystemConfig cfg = create("C-CH", "login.captcha.enabled", ConfigScope.TENANT, "t1", open);
         cfg.pullDomainEvents();
 
-        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), cc("t1"), open, domain, NOW);
         check("changeValue：值已更新", "false".equals(cfg.rawValue()));
         check("changeValue：version 自增", cfg.version() == 2L);
         List<DomainEvent> evs = cfg.pullDomainEvents();
@@ -375,71 +377,71 @@ public final class ConfigDomainSmokeTest {
         check("changeValue：事件 valueType 随新值",
                 "BOOLEAN".equals(((ConfigEvents.ConfigChanged) evs.get(0)).valueType()));
 
-        cfg.changeDescription("新描述", "t1", open, domain, NOW);
+        cfg.changeDescription("新描述", cc("t1"), open, domain, NOW);
         check("changeDescription：描述已更新", "新描述".equals(cfg.description()));
         check("changeDescription：changeType=DESCRIPTION_CHANGED",
                 "DESCRIPTION_CHANGED".equals(((ConfigEvents.ConfigChanged)
                         cfg.pullDomainEvents().get(0)).changeType()));
-        cfg.changeDescription(null, "t1", open, domain, NOW);
+        cfg.changeDescription(null, cc("t1"), open, domain, NOW);
         check("changeDescription：null 归空串", "".equals(cfg.description()));
 
         // ---------- A22 / V2.6：值未变即幂等，前置校验不得跳过 ----------
         cfg.pullDomainEvents();
         long baseVersion = cfg.version();
 
-        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), cc("t1"), open, domain, NOW);
         check("A22：同值写入不发事件", cfg.pullDomainEvents().isEmpty());
         check("A22：同值写入不改 version", cfg.version() == baseVersion);
         check("A22：同值写入不改状态", "false".equals(cfg.rawValue()));
 
         // 判等按 TypedValue 的 valueType + rawValue：同值不同实例仍幂等，换类型不算同值
-        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), cc("t1"), open, domain, NOW);
         check("A22：同值不同实例仍幂等", cfg.pullDomainEvents().isEmpty());
-        cfg.changeValue(new TypedValue(ValueType.STRING, "false"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.STRING, "false"), cc("t1"), open, domain, NOW);
         check("A22：valueType 变化不算同值，仍发事件", cfg.pullDomainEvents().size() == 1);
         check("A22：valueType 变化 version 自增", cfg.version() == baseVersion + 1);
 
         long beforeDifferentValue = cfg.version();
-        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"), cc("t1"), open, domain, NOW);
         check("A22：不同值写入仍发 VALUE_CHANGED",
                 "VALUE_CHANGED".equals(((ConfigEvents.ConfigChanged)
                         cfg.pullDomainEvents().get(0)).changeType()));
         check("A22：不同值写入 version 自增", cfg.version() == beforeDifferentValue + 1);
-        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), cc("t1"), open, domain, NOW);
         cfg.pullDomainEvents();                     // 复位到 "false"，保持后续既有断言前提
 
         // description 同属显式写命令；A22 判定口径为 null → "" 归一化后比较
-        cfg.changeDescription("幂等描述", "t1", open, domain, NOW);
+        cfg.changeDescription("幂等描述", cc("t1"), open, domain, NOW);
         cfg.pullDomainEvents();
         long descVersion = cfg.version();
-        cfg.changeDescription("幂等描述", "t1", open, domain, NOW);
+        cfg.changeDescription("幂等描述", cc("t1"), open, domain, NOW);
         check("A22：同描述写入不发事件", cfg.pullDomainEvents().isEmpty());
         check("A22：同描述写入不改 version", cfg.version() == descVersion);
-        cfg.changeDescription(null, "t1", open, domain, NOW);
+        cfg.changeDescription(null, cc("t1"), open, domain, NOW);
         check("A22：null 归一化为 \"\"，与当前描述不同仍发事件",
                 cfg.pullDomainEvents().size() == 1);
         check("A22：null 归空串", "".equals(cfg.description()));
         long emptyDescVersion = cfg.version();
-        cfg.changeDescription(null, "t1", open, domain, NOW);
+        cfg.changeDescription(null, cc("t1"), open, domain, NOW);
         check("A22：描述为 \"\" 时再传 null 幂等不发事件",
                 cfg.pullDomainEvents().isEmpty());
-        cfg.changeDescription("", "t1", open, domain, NOW);
+        cfg.changeDescription("", cc("t1"), open, domain, NOW);
         check("A22：描述空串同值幂等不发事件", cfg.pullDomainEvents().isEmpty());
         check("A22：描述连续幂等不改 version", cfg.version() == emptyDescVersion);
 
         // A22 明文：幂等分支也必须完整执行前置校验，否则同值写会变成跨租户探测通道
         expectViolation("A22：同值 + 平台域仍执行 A15 校验(A15)", "A15",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
-                        "PLATFORM", open, domain, NOW));
+                        cc("PLATFORM"), open, domain, NOW));
         expectViolation("A22：同描述 + 平台域仍执行 A15 校验(A15)", "A15",
-                () -> cfg.changeDescription("", "PLATFORM", open, domain, NOW));
+                () -> cfg.changeDescription("", cc("PLATFORM"), open, domain, NOW));
         ConfigKeyCatalogSpec closedForIdempotent = new ConfigKeyCatalogSpec(
                 new FakeCatalog(Set.of("other.key"), false, true));
         expectViolation("A22：同值 + 收紧目录仍执行目录策略校验(A10)", "A10",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
-                        "t1", closedForIdempotent, domain, NOW));
+                        cc("t1"), closedForIdempotent, domain, NOW));
         expectViolation("A22：同描述 + 收紧目录仍执行目录策略校验(A10)", "A10",
-                () -> cfg.changeDescription("", "t1", closedForIdempotent, domain, NOW));
+                () -> cfg.changeDescription("", cc("t1"), closedForIdempotent, domain, NOW));
         check("A22：幂等前置校验拒绝后状态与 version 不变",
                 "false".equals(cfg.rawValue()) && "".equals(cfg.description())
                         && cfg.version() == emptyDescVersion);
@@ -449,14 +451,14 @@ public final class ConfigDomainSmokeTest {
         // 无法也不应判定「哪个真实租户」；跨租户隔离属 A1，由 Step 4 查询上下文与 ACL 兜底。
         expectViolation("changeValue：平台域改租户配置拒绝(A15)", "A15",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"),
-                        "PLATFORM", open, domain, NOW));
+                        cc("PLATFORM"), open, domain, NOW));
         check("changeValue：A15 拒绝后值未变", "false".equals(cfg.rawValue()));
         check("A1 边界：另一真实租户域写命令不在 domain 层拦截（Step 4 ACL 兜底；A22 下同值写幂等早退）",
                 safe(() -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
-                        "other-tenant", open, domain, NOW)));
+                        cc("other-tenant"), open, domain, NOW)));
         cfg.pullDomainEvents();
         expectViolation("changeDescription：平台域改租户配置拒绝(A15)", "A15",
-                () -> cfg.changeDescription("x", "PLATFORM", open, domain, NOW));
+                () -> cfg.changeDescription("x", cc("PLATFORM"), open, domain, NOW));
         check("changeDescription：A15 拒绝后描述未变", "".equals(cfg.description()));
 
         // 策略收紧后拒绝改值
@@ -464,18 +466,18 @@ public final class ConfigDomainSmokeTest {
                 new FakeCatalog(Set.of("other.key"), false, true));
         expectViolation("changeValue：目录策略收紧后拒绝(A10)", "A10",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"),
-                        "t1", closed, domain, NOW));
+                        cc("t1"), closed, domain, NOW));
         expectViolation("changeDescription：目录策略收紧后拒绝(A10)", "A10",
-                () -> cfg.changeDescription("x", "t1", closed, domain, NOW));
+                () -> cfg.changeDescription("x", cc("t1"), closed, domain, NOW));
 
         // 参数校验
         expectViolation("changeValue：新值 null 拒绝", "",
-                () -> cfg.changeValue(null, "t1", open, domain, NOW));
+                () -> cfg.changeValue(null, cc("t1"), open, domain, NOW));
         expectViolation("changeValue：catalogSpec null 拒绝", "",
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"),
-                        "t1", null, domain, NOW));
+                        cc("t1"), null, domain, NOW));
         expectViolation("changeDescription：domainSpec null 拒绝", "",
-                () -> cfg.changeDescription("x", "t1", open, null, NOW));
+                () -> cfg.changeDescription("x", cc("t1"), open, null, NOW));
     }
 
     // ---------- 事件契约 ----------
@@ -564,12 +566,100 @@ public final class ConfigDomainSmokeTest {
                 ConfigRepositories.SystemConfigRepository.class.getDeclaredMethods().length == 2);
     }
 
+    // ---------- C08：统一调用上下文协议（方案 A + 子决策 1 A） ----------
+
+    private static void testC08CallContext() {
+        ConfigKeyCatalogSpec open = new ConfigKeyCatalogSpec(new FakeCatalog(Set.of(), true, true));
+        PlatformDomainConfigSpec domain = new PlatformDomainConfigSpec();
+
+        // ① 三个 domain 入口统一接收 CallContext（唯一注入通道）
+        check("C08：SystemConfig.create 第 6 参为 CallContext",
+                paramType(SystemConfig.class, "create", 11, 5) == CallContext.class);
+        check("C08：changeValue 第 2 参为 CallContext",
+                paramType(SystemConfig.class, "changeValue", 5, 1) == CallContext.class);
+        check("C08：changeDescription 第 2 参为 CallContext",
+                paramType(SystemConfig.class, "changeDescription", 5, 1) == CallContext.class);
+        // ② 规约签名刻意不变：保留裸字符串的第二层 fail-closed 防御
+        check("C08：PlatformDomainConfigSpec.assertAccessible 仍收 String",
+                paramType(PlatformDomainConfigSpec.class, "assertAccessible", 2, 0) == String.class);
+        check("C08：PlatformDomainConfigSpec.assertScopeAccessible 仍收 String",
+                paramType(PlatformDomainConfigSpec.class, "assertScopeAccessible", 2, 0) == String.class);
+
+        // ③ 三个入口都拒绝 null CallContext（唯一注入通道不可绕过）
+        expectViolation("C08：create 的 CallContext 为 null 拒绝", "", () -> SystemConfig.create(
+                new ConfigId("C-N1"), new ConfigKey("a.b"), new TypedValue(ValueType.STRING, "x"),
+                ConfigScope.TENANT, "", null, open, new DutySeparationMatrixGuardSpec(),
+                new ConfigTypeMatchSpec(), new PlatformDomainConfigSpec(), NOW));
+        SystemConfig cfg = create("C-C08", "a.b", ConfigScope.TENANT, "t1", open);
+        cfg.pullDomainEvents();
+        expectViolation("C08：changeValue 的 CallContext 为 null 拒绝", "", () ->
+                cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), null, open, domain, NOW));
+        expectViolation("C08：changeDescription 的 CallContext 为 null 拒绝", "", () ->
+                cfg.changeDescription("x", null, open, domain, NOW));
+        check("C08：null 上下文拒绝后聚合状态不变",
+                "true".equals(cfg.rawValue()) && 1L == cfg.version());
+
+        // ④ C04 错配闭环：批量改 / 重放 / 补偿用 forSystemOperation 显式指定目标租户
+        CallContext sys = CallContext.forSystemOperation(CallContext.TENANT, "t-7788");
+        SystemConfig batch = SystemConfig.create(
+                new ConfigId("C-SYS"), new ConfigKey("a.b"),
+                new TypedValue(ValueType.BOOLEAN, "true"), ConfigScope.TENANT, "", sys,
+                open, new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
+                new PlatformDomainConfigSpec(), NOW);
+        ConfigEvents.ConfigChanged ev = (ConfigEvents.ConfigChanged) batch.pullDomainEvents().get(0);
+        check("C08/C04：显式目标租户决定 ConfigChanged.tenantId", "t-7788".equals(ev.tenantId()));
+        check("C08/C04：系统态不隐式取当前登录态", sys.isSystemTriggered());
+
+        // ⑤ 事件契约红线：CallContext 带完整身份字段，第 1~12 组事件仍恒空串
+        CallContext rich = CallContext.of("id-9", "u-9", "bob", "SYS_ADMIN",
+                CallContext.PLATFORM, CallContext.PLATFORM);
+        SystemConfig platform = SystemConfig.create(
+                new ConfigId("C-RICH"), new ConfigKey("a.b"),
+                new TypedValue(ValueType.BOOLEAN, "true"), ConfigScope.PLATFORM, "", rich,
+                open, new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
+                new PlatformDomainConfigSpec(), NOW);
+        ConfigEvents.ConfigChanged richEv =
+                (ConfigEvents.ConfigChanged) platform.pullDomainEvents().get(0);
+        check("C08：带完整身份上下文不改事件 identityId 恒空串", "".equals(richEv.identityId()));
+        check("C08：带完整身份上下文不改事件 dutyScope 恒空串", "".equals(richEv.dutyScope()));
+        check("C08：平台配置事件 tenantId 仍取 A4-2 哨兵", "PLATFORM".equals(richEv.tenantId()));
+        check("C08：事件载荷仍恰好 5 个键", richEv.payload().size() == 5);
+
+        // ⑥ A15 判定只取 requesterTenantId，不受 dutyScope 影响（规约单点判定）
+        expectViolation("C08：A15 只取 CallContext.requesterTenantId()", "A15", () ->
+                SystemConfig.create(new ConfigId("C-A15C08"), new ConfigKey("a.b"),
+                        new TypedValue(ValueType.BOOLEAN, "true"), ConfigScope.PLATFORM, "",
+                        CallContext.of("id", "u", "a", "SYS_ADMIN",
+                                CallContext.PLATFORM, "t1"),
+                        open, new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
+                        new PlatformDomainConfigSpec(), NOW));
+    }
+
+    /** 反射取指定 arity 方法的第 index 个参数类型，钉死 C08 的签名形状 */
+    private static Class<?> paramType(Class<?> type, String method, int arity, int index) {
+        for (Method m : type.getDeclaredMethods()) {
+            if (m.getName().equals(method) && m.getParameterCount() == arity) {
+                return m.getParameterTypes()[index];
+            }
+        }
+        return null;
+    }
+
     // ---------- 测试基建 ----------
+
+    /** 【C08 / 方案 A】测试夹具：把裸租户域字符串组装为统一调用上下文。
+     *  身份与作用域字段在本上下文的 domain 规约中不参与判定（只有 requesterTenantId
+     *  被 A1 / A15 消费），这里显式给出完整值，证明统一载体的形状。 */
+    private static CallContext cc(String tenantId) {
+        return CallContext.of("id-cfg", "u-cfg", "cfg-tester", "SYS_ADMIN",
+                "PLATFORM".equals(tenantId) ? CallContext.PLATFORM : CallContext.TENANT,
+                tenantId);
+    }
 
     private static SystemConfig create(String id, String key, ConfigScope scope,
                                        String domain, ConfigKeyCatalogSpec catalog) {
         return SystemConfig.create(new ConfigId(id), new ConfigKey(key),
-                new TypedValue(ValueType.BOOLEAN, "true"), scope, "", domain,
+                new TypedValue(ValueType.BOOLEAN, "true"), scope, "", cc(domain),
                 catalog, new DutySeparationMatrixGuardSpec(), new ConfigTypeMatchSpec(),
                 new PlatformDomainConfigSpec(), NOW);
     }

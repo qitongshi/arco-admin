@@ -12,6 +12,7 @@ import com.ontology.admin.audit.domain.service.AuditReadPermissionSpec;
 import com.ontology.admin.audit.domain.service.Ports;
 import com.ontology.admin.audit.domain.service.SanitizationSpec;
 import com.ontology.admin.common.domain.AggregateRoot;
+import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.common.domain.DomainEvent;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 import com.ontology.admin.common.domain.Repository;
@@ -51,6 +52,7 @@ public final class AuditDomainSmokeTest {
         testOperationLog();
         testLoginLog();
         testZeroHardcoding();
+        testC08CallContext();
 
         System.out.println("AuditDomainSmokeTest: " + passed + " 项断言全部通过");
     }
@@ -474,6 +476,50 @@ public final class AuditDomainSmokeTest {
                 AuditReadContext.class, AuditLogAccessed.class}) {
             check("不可变：" + t.getSimpleName() + " 字段全 final", allFieldsFinal(t));
         }
+    }
+
+    // ---------- C08：统一调用上下文协议（方案 A + 子决策 1 A） ----------
+
+    private static void testC08CallContext() {
+        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM");
+        AuditReadContext composed = new AuditReadContext(full, "PLATFORM");
+        AuditReadContext legacy = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM");
+
+        // ① 组合构造与 7 参便利重载是同一注入通道，不是第二套上下文
+        check("C08：组合构造与 7 参便利重载同值相等（同一注入通道）", composed.equals(legacy));
+        check("C08：组合构造暴露同一份 CallContext", full.equals(composed.callContext()));
+        check("C08：组合构造 getter 全量委派",
+                "id-1".equals(composed.requesterIdentityId())
+                        && "u-1".equals(composed.requesterUserId())
+                        && "alice".equals(composed.requesterUsername())
+                        && "AUDIT_ADMIN".equals(composed.requesterDuty())
+                        && "PLATFORM".equals(composed.dutyScope())
+                        && "PLATFORM".equals(composed.requesterTenantId()));
+        check("C08：组合构造声明字段恰好 2 个（CallContext + targetTenantId）",
+                AuditReadContext.class.getDeclaredFields().length == 2);
+        check("C08：targetTenantId 仍留在 A17 专用上下文",
+                "t1".equals(new AuditReadContext(full, "t1").targetTenantId()));
+        expectParam("C08：组合构造 null CallContext 拒绝", () -> new AuditReadContext(null, "t1"));
+        expectViolation("C08：组合构造空白 targetTenantId 拒绝(A17)", "A17",
+                () -> new AuditReadContext(full, " "));
+
+        // ② 子决策 2「规约单点判定」：一致性判定仍在 A17 / A15 规约，不在载体
+        AuditReadPermissionSpec spec = new AuditReadPermissionSpec();
+        check("C08：组合构造上下文经 A17 放行平台域读平台域", spec.isSatisfiedBy(composed));
+        check("C08：组合构造上下文经 A15 优先拒绝读真实租户",
+                !spec.isSatisfiedBy(new AuditReadContext(full, "t1")));
+        CallContext sys = CallContext.forSystemOperation(CallContext.PLATFORM, "PLATFORM");
+        AuditReadContext sysCtx = new AuditReadContext(sys, "PLATFORM");
+        check("C08：系统态上下文可由载体构造（结构性自洽）", sys.isSystemTriggered());
+        check("C08：系统态上下文由 A17 规约单点拒绝（requesterDuty 空串）",
+                !spec.isSatisfiedBy(sysCtx));
+        check("C08：CallContext 无集合 / Map 字段（零硬编码）", noCollectionFields(CallContext.class));
+
+        // ③ 事件契约红线：终止型事实带身份，但第 1~12 组领域事件仍恒空串
+        check("C08：DomainEvent 契约 identityId()/dutyScope() 恒空串（StubEvent 反证）",
+                "".equals(new StubEvent().identityId()) && "".equals(new StubEvent().dutyScope()));
+        check("C08：终止型事实仍不实现 DomainEvent",
+                !DomainEvent.class.isAssignableFrom(AuditLogAccessed.class));
     }
 
     // ---------- 测试基建 ----------

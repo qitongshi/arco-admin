@@ -102,6 +102,14 @@
 **必须先按 `tenantId` 过滤**为单一租户视角，再交给 `ConfigScopeSpec.resolveAll`，否则同键多租户
 会被判为「同层同键重复」而误抛 A10。**不得顺手给聚合补 `tenantId` 字段**。
 
+**【C08 修订注记 · 历史留痕】** 上段中 **`ConfigChanged.tenantId` 事件分区的正确性已由 C08 方案 A 闭环**：
+唯一来源为 `CallContext.requesterTenantId()`（`scope=PLATFORM` 仍取 A4-2 哨兵）；批量改 /
+事件重放 / Saga 补偿由 application 用 `forSystemOperation(dutyScope, targetTenantId)`
+**显式指定目标租户**，禁止取「当前登录态」隐式兜底。`SystemConfig` 的 `create` / `changeValue` /
+`changeDescription` 已统一接收 `CallContext`，`PlatformDomainConfigSpec` 签名刻意不变。
+**`(tenantId, scope, configKey)` 唯一性、A1 跨真实租户隔离与候选集合按 `tenantId` 过滤仍由 C09 承接**，
+本项未提前裁决；Q3 / Q4 的其余部分仍挂 C 组。详见 `README-C08-调用上下文协议交付说明.md`。
+
 ### ② A10 与 A15 分治：管理侧受 A15，解析侧受 A10
 
 A15 字面是「`scope=PLATFORM` 仅平台域可读写」，而 A10 是「TENANT 覆盖 PLATFORM」——

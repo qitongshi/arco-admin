@@ -20,6 +20,12 @@ import java.util.Objects;
  * 否则「TENANT 覆盖 PLATFORM」失去意义。若把本规约套到生效值解析上，
  * 会凭空造出本体没有的规则「租户不能读平台默认配置」——这是明确禁止的。
  * 两者分治：管理侧受 A15，解析侧受 A10。
+ *
+ * 【C08 / 方案 A · 签名刻意不变】本规约继续接收<strong>裸字符串</strong>
+ * {@code requesterTenantId}（由聚合从 {@code CallContext.requesterTenantId()} 取出后传入）：
+ * 统一的是<strong>调用上下文的注入载体</strong>，不是所有方法的参数形状。
+ * 保留裸字符串使 A1 / A15 的 fail-closed 防御成为值对象之外的<strong>第二层</strong>，
+ * 空串 / 空白 / {@code null} 仍在此被拒，不因引入 {@code CallContext} 而被绕过。
  */
 public final class PlatformDomainConfigSpec {
 

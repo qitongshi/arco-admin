@@ -171,6 +171,14 @@ A8 所需操作人上下文由 infrastructure 从 trace 补齐（与 config / di
 > `02` §第一部分2 条款）；Q3 / Q4 仍挂 C 组。Q5 当时的「纳入 C 组、不在 Step 3 提前裁决」
 > 口径只作历史留痕。**本轮不改任何 `.java`、不升本体**；现行值域语义仍以本体 V2.7 / A23 为准，
 > 现行快照语义以 `02` §第一部分2 为准。
+>
+> **【C08 修订注记 · 历史留痕】** **Q4 的「调用上下文」部分已由 C08 方案 A 闭环**：
+> 本体 `FileResource` 无「操作人」属性，`requesterTenantId` 现由 application 单一装配点解析为
+> `common-domain` 的不可变 `CallContext` 后显式传入 `create` / `markDeleted`；
+> A15 / A1 判定只取 `CallContext.requesterTenantId()`，`PlatformDomainFileSpec` 签名刻意不变。
+> **Q4 的「跨真实租户 A1 兜底落地层」仍挂 C09，本项未提前裁决**；Q3 仍挂 C15。
+> 详见 `README-C08-调用上下文协议交付说明.md`。上方 C06 注记中「Q3 / Q4 仍挂 C 组」一句
+> 只作历史留痕，现行口径以本注记与 `09` 台账为准。
 
 ---
 

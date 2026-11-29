@@ -4,7 +4,10 @@ import com.ontology.admin.auth.domain.model.session.*;
 import com.ontology.admin.auth.domain.model.shared.*;
 import com.ontology.admin.auth.domain.service.*;
 import com.ontology.admin.auth.domain.specification.AuthSpecifications;
+import com.ontology.admin.common.domain.CallContext;
+import com.ontology.admin.common.domain.DomainEvent;
 import com.ontology.admin.common.domain.DomainRuleViolation;
+import com.ontology.admin.common.domain.ValueObject;
 
 import java.time.Instant;
 import java.util.List;
@@ -133,7 +136,80 @@ public class DomainSmokeTest {
         expectViolation("跨租户访问被拒", "A1",
                 () -> new TenantId("t-1").assertAccessible(new TenantId("t-2")));
 
+        System.out.println("\n[6] CallContext（C08 / 方案 A）：统一调用上下文是技术载体，不是本体概念");
+        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM");
+        check("C08：identityId", "id-1".equals(full.identityId()));
+        check("C08：userId", "u-1".equals(full.userId()));
+        check("C08：username", "alice".equals(full.username()));
+        check("C08：requesterDuty", "AUDIT_ADMIN".equals(full.requesterDuty()));
+        check("C08：dutyScope", "PLATFORM".equals(full.dutyScope()));
+        check("C08：requesterTenantId", "PLATFORM".equals(full.requesterTenantId()));
+        check("C08：字段全 final（不可变）", allFieldsFinal(CallContext.class));
+        check("C08：按值相等", full.equals(CallContext.of(
+                "id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM")));
+        check("C08：hashCode 一致", full.hashCode() == CallContext.of(
+                "id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM").hashCode());
+        check("C08：换租户即不等", !full.equals(CallContext.of(
+                "id-1", "u-1", "alice", "AUDIT_ADMIN", "TENANT", "t1")));
+        check("C08：实现 ValueObject", full instanceof ValueObject);
+        check("C08：不实现 DomainEvent（不进第 1~12 组事件总表）",
+                !DomainEvent.class.isAssignableFrom(CallContext.class));
+        check("C08：PLATFORM / TENANT 是字符串协议而非新枚举",
+                "PLATFORM".equals(CallContext.PLATFORM) && "TENANT".equals(CallContext.TENANT));
+        check("C08：无集合 / Map 字段（零硬编码）", noCollectionFields(CallContext.class));
+        check("C08：有会话态非系统触发", !full.isSystemTriggered());
+
+        // 子决策 2「规约单点判定」：构造期只做结构性自洽，不判业务值域 / 跨字段一致性
+        check("C08：构造期不判 dutyScope 值域（留给 A17 / A1 / A15 规约）", runs(() ->
+                CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "WEIRD", "t1")));
+        check("C08：构造期不判 scope↔requesterTenantId 一致性（规约单点判定）", runs(() ->
+                CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "t1")));
+
+        // 六字段逐一 null 拒绝
+        check("C08：identityId null 拒绝", !runs(() ->
+                CallContext.of(null, "u", "a", "D", "PLATFORM", "PLATFORM")));
+        check("C08：userId null 拒绝", !runs(() ->
+                CallContext.of("id", null, "a", "D", "PLATFORM", "PLATFORM")));
+        check("C08：username null 拒绝", !runs(() ->
+                CallContext.of("id", "u", null, "D", "PLATFORM", "PLATFORM")));
+        check("C08：requesterDuty null 拒绝", !runs(() ->
+                CallContext.of("id", "u", "a", null, "PLATFORM", "PLATFORM")));
+        check("C08：dutyScope null 拒绝", !runs(() ->
+                CallContext.of("id", "u", "a", "D", null, "PLATFORM")));
+        check("C08：requesterTenantId null 拒绝", !runs(() ->
+                CallContext.of("id", "u", "a", "D", "PLATFORM", null)));
+
+        // 无会话态：复用 V2.1 / V2.2 已登记的空串口径，不新增枚举 / 哨兵 / 异常码
+        CallContext sys = CallContext.forSystemOperation("TENANT", "t-7788");
+        check("C08：系统态身份三字段空串", "".equals(sys.identityId())
+                && "".equals(sys.userId()) && "".equals(sys.username()));
+        check("C08：系统态 requesterDuty 空串", "".equals(sys.requesterDuty()));
+        check("C08：系统态 isSystemTriggered", sys.isSystemTriggered());
+        check("C08：系统态作用域显式指定", "TENANT".equals(sys.dutyScope()));
+        check("C08：系统态目标租户显式指定（C04 错配闭环）", "t-7788".equals(sys.requesterTenantId()));
+        check("C08：系统态与有会话态不等", !sys.equals(full));
+        check("C08：系统态 dutyScope null 也拒绝", !runs(() ->
+                CallContext.forSystemOperation(null, "t1")));
+        check("C08：系统态 requesterTenantId null 也拒绝", !runs(() ->
+                CallContext.forSystemOperation("TENANT", null)));
+
         System.out.println("\n=== 全部通过：" + passed + " 项断言 ===");
+    }
+
+    static boolean allFieldsFinal(Class<?> type) {
+        for (java.lang.reflect.Field f : type.getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isFinal(f.getModifiers())) return false;
+        }
+        return true;
+    }
+
+    static boolean noCollectionFields(Class<?> type) {
+        for (java.lang.reflect.Field f : type.getDeclaredFields()) {
+            Class<?> ft = f.getType();
+            if (java.util.Set.class.isAssignableFrom(ft) || java.util.List.class.isAssignableFrom(ft)
+                    || java.util.Map.class.isAssignableFrom(ft) || ft.isArray()) return false;
+        }
+        return true;
     }
 
     static boolean runs(Runnable r) {
