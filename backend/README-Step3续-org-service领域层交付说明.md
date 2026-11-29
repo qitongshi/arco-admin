@@ -87,7 +87,7 @@ if (moving.orgPath().contains(newParent.orgPath())) → 成环
 |---|---|---|
 | **tenant-service / Saga 第 2 步** | `OrgCreated.rootOrgId` → `Tenant.acknowledgeRootOrg(String)` | 根组织 `rootOrgId` 恒等于自身 `orgId`；一个租户只能有一个根（`findRootByTenant` 幂等检查）。Saga 失败补偿调 `markDeleted` 删根组织 |
 | **permission-service / `OrgTreePort`** | `orgPathOf(orgId, tenantId)` → 返回 `OrgPath.value()`；`subtreeOrgIds(orgPath, tenantId)` → 用 `subtreeLikePrefix()` | **必须生成 `LIKE ? ESCAPE '\'`**，省略 ESCAPE 则第 3 节的转义不生效；`OrgTreeChanged` 是快照失效的唯一订阅点 |
-| **auth-service / 成员隶属** | `OrgReferencePort.hasMembers(orgId, tenantId)` | 跨上下文 ACL，Step 4 用 Feign + 本地快照实现（与字典 `ItemNotReferencedSpec` 同口径，不直连 Auth 库） |
+| **auth-service / 成员隶属** | `OrgReferencePort.hasMembers(orgId, tenantId)` | 跨上下文 ACL；**C06 方案 A 已裁决**：Step 4 用**事件驱动的本地快照**实现（复用 A21 高优先级通道，消费第 3 组 `MemberJoined` / `MemberLeft` 按 `orgId` 聚合成员数），禁止实时 Feign 复核 / 主动拉取补偿；不直连 Auth 库。**【C06 口径澄清】** D 组原文「与字典 `ItemNotReferencedSpec` 同口径」不成立 —— 字典走 OHS **实时查**，是快照口径的唯一已裁决例外，二者不同口径；现行语义以 `02` §第一部分2 条款为准 |
 | **达梦 DDL** | 唯一索引 `(tenant_id, org_path)` | 禁 MySQL 专有路径函数；`org_path` 用 VARCHAR 而非 CLOB（要建索引）；子树查询只走 `LIKE ... ESCAPE` |
 
 ---
@@ -96,7 +96,7 @@ if (moving.orgPath().contains(newParent.orgPath())) → 成环
 
 1. ✅ **「单父树无环」已由本体 V2.3 补 A20 闭环**（`../07-本体变更单-V2.2至V2.3.md`）：单父 / 无环 / 唯一根 / 物化路径完整性 / rebase 原子性统一归 A20；本模块 13 处 `DomainRuleViolation("A5")` 与测试期望 axiom 全部改为 `A20`。**A1 同租户、A7 禁删、A15 平台域保持不变**；A5 回归「菜单-权限单一来源」本义。
 2. ✅ **`OrgStatus` 值域已由本体 V2.4 明确**（`../08-本体变更单-V2.3至V2.4.md`）：`{ENABLED, DISABLED}` 单向终态、幂等，不新增 `DELETED` 态（删除用 `deleted` 布尔标记）；不提供 `enable()`、不做状态回流。
-3. **`OrgReferencePort.hasMembers` 的快照时效**：成员变动到组织删除校验之间存在窗口，Step 4 需明确 ACL 快照刷新策略（沿用 `TenantStatusPort` 的高优先级事件通道，还是删除前实时 Feign 复核）。⏳ 转 C 组，本版未处理。
+3. ✅ **`OrgReferencePort.hasMembers` 的快照时效已由 C06 方案 A 闭环**：三处跨上下文读统一「事件驱动本地快照」，复用 `TenantStatusPort` 的 A21 高优先级通道（partition key = `tenantId` + 失败重试 + 死信告警），**否决「删除前实时 Feign 复核」**；事件源为既有第 3 组 `MemberJoined` / `MemberLeft`，零新增事件。成员变动到 A7 删除校验之间的一致性窗口属**已接受取舍**，不自行补二次确认或实时复核。**本轮不改任何 `.java`、不升本体**，详见 `02` §第一部分2 与 `README-C06-ACL快照时效统一策略交付说明.md`。
 4. ✅ **停用是否级联子树已由本体 V2.4 闭环**：采纳方案 B + **B2 派生有效态**，`effectiveStatus` = 本节点 `status` ∧ 沿 `orgPath` 全部祖先 `status`（AND）；由 `OrgEffectiveStatusResolver` 只读派生，**不写子树 status、不发子树事件**，`disable()` 零变更。作用范围收敛到 **R1 仅结构层**（禁挂新子 / 禁移入 / 树灰显），不影响 A2 / A6 / A14。
 5. ✅ 上一轮遗留的 tenant 事件缺口（`enable()` / `extendExpire()` 无对应事件）与 Saga 不变量无编号，**已由本体 V2.2 闭环**（A21 + `TenantEnabled` / `TenantExpireExtended`），见 `README-V2.2-租户生命周期事件完备性交付说明.md`。
 

@@ -91,6 +91,12 @@ acknowledgeDutyAssignments(3 个履职身份)      → progress 完整
 4. **到期定时任务幂等**：`expiredNotified` 保证同一到期只发一次；续期后自动复位，允许下次到期再通知。
 5. **A16 精确判定基于 `identityId`**：沿用 `permission-service` 交付说明 §五第 2 条，Step 4 ACL 补 `identityIdOf(userId)`。
 
+> **【C06 修订注记 · 口径复用，非新待办】** 第 1 条的 A21「下游 ACL 快照唯一重建通道 = 事件、
+> 禁止主动拉取补偿」在 V2.2 已闭环；**C06 方案 A 采纳该口径为全量统一模板**，外推到
+> `OrgReferencePort.hasMembers` 与 `FileQuotaPort` 配额快照（事件源分别为第 3 组
+> `MemberJoined` / `MemberLeft` 与第 6 组 `PackageChanged`）。本文件**没有 C06 待办**，
+> 第 1 条状态不变、结论不变，仅记录口径被复用；现行统一条款见 `02` §第一部分2。
+
 ---
 
 ## 六、验证结果

@@ -153,7 +153,7 @@ A8 所需操作人上下文由 infrastructure 从 trace 补齐（与 config / di
 | Q2 | **0 字节文件是否允许** | ✅ **已裁决方案 B / V2.7 闭环**：C05 第 1 拍选 B，本体新增 **A23 款 1** 明确 `fileSize > 0`，0 字节空文件为非法值；`FileSize` 构造期按 A12 拒绝，冒烟测试反转并新增 4 条断言 | 见 `../12-本体变更单-V2.6至V2.7.md`；**空文件业务禁令不再有策略空间**，C15 配额策略不得放宽该下界 |
 | Q3 | **`bizModule` 取值集合 / 命名规范** | 自由非空字符串 | 如需约束按裁决 1 模式补端口，不进本体 |
 | Q4 | **`requesterTenantId` 作为调用上下文 / 跨真实租户 A1 兜底** | 本体 `FileResource` 无「操作人」属性，与 config Q3 同款 | 纳入 C 组 Step 4 前置清单 |
-| Q5 | **配额键名 / 全局上限 / 组合规则 / Tenant 快照时效** | 全在 Step 4 ACL 适配器内，domain 不定义 | 纳入 C 组，**不在 Step 3 提前裁决** |
+| Q5 | **配额键名 / 全局上限 / 组合规则 / Tenant 快照时效** | ✅ **已裁决方案 A / C06 闭环**：三处跨上下文读统一「事件驱动本地快照」，配额侧复用 A21 高优先级通道、由第 6 组 `PackageChanged` 触发重载；**键名 / 全局上限 / 组合规则仍全在 Step 4 ACL 适配器内，domain 不定义**，禁止实时拉取 Tenant 套餐 | 见 `README-C06-ACL快照时效统一策略交付说明.md`；配额一致性窗口属已接受取舍，C15 不得借「运维取值注入」把实时拉取补回来 |
 
 > `config-service` 登记的 Q1 / Q3 / Q4 仍挂 C 组；其 Q1（写入相同 `configValue`）
 > 与本文件 Q1 已合并为 **C02**，由 V2.6 / A22 一并闭环。
@@ -167,7 +167,10 @@ A8 所需操作人上下文由 infrastructure 从 trace 补齐（与 config / di
 > **【V2.7 修订注记】** Q2 已由 C05 第 1 拍 **方案 B** 闭环：升本体 V2.7、新增
 > **A23 款 1**（`fileSize > 0`），`FileSize` 由 `bytes < 0` 收紧为 `bytes <= 0`，
 > 违反仍报 A12、不新增异常码。Q2 当时的「保守放行 0、留 Step 4 拍板」口径只作历史留痕。
-> Q3~Q5 未被本轮改动，仍挂 C 组。现行值域语义一律以本体 V2.7 / A23 为准。
+> **【C06 修订注记】** Q5 已由 **C06 方案 A** 闭环（快照时效统一为事件驱动本地快照，见
+> `02` §第一部分2 条款）；Q3 / Q4 仍挂 C 组。Q5 当时的「纳入 C 组、不在 Step 3 提前裁决」
+> 口径只作历史留痕。**本轮不改任何 `.java`、不升本体**；现行值域语义仍以本体 V2.7 / A23 为准，
+> 现行快照语义以 `02` §第一部分2 为准。
 
 ---
 
@@ -203,7 +206,7 @@ A15/A1 域隔离 ~25、A12 类型与大小 ~15、聚合创建 / 重建 ~15、逻
 
 | 组 | 内容 | 状态 |
 |---|---|---|
-| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、`hasMembers` 快照时效、Saga 幂等、`DomainRuleViolation → HTTP` 映射、ACL 快照时效、查询侧收敛 5 参 `moveSubtree`、config Q3/Q4、**file Q3/Q4/Q5（Q1 已由 V2.6 / A22 闭环、Q2 已由 V2.7 / A23 款 1 闭环）** | ⏳ Step 4 前 |
+| C | Step 4 前置：独立 Outbox、A16 `identityIdOf(userId)` 映射、Saga 幂等、`DomainRuleViolation → HTTP` 映射、查询侧收敛 5 参 `moveSubtree`、config Q3/Q4、**file Q3/Q4**（Q1 已由 V2.6 / A22 闭环、Q2 已由 V2.7 / A23 款 1 闭环、**Q5 与 `hasMembers` / ACL 快照时效已由 C06 方案 A 闭环**） | ⏳ Step 4 前 |
 | C′ | R1 第③项「禁止向有效停用分支挂载新成员」 | ⏳ Step 4 |
 | D | `config-service` / `file-service` ✅ 已闭环、`audit-service` ✅ 已闭环 | ✅ **D 组已全部闭环** |
 | E | 历史留痕清理（非真实待办） | ⏳ |

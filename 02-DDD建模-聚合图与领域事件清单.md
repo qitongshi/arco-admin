@@ -66,6 +66,17 @@
 > **本体零改动**：公理 A1~A22、概念 / 属性 / 关系一律不变，故本体版本仍 **V2.6**、
 > 本文版本号不升；本轮**不改任何 `.java`**、不升版、不出本体变更单、不新增业务规则与待办。
 > 裁决依据见 `backend/README-C04-租户归属不落聚合交付说明.md`。
+>
+> **C06 建模口径裁决（本体 V2.7 不变）**：用户拍板 **方案 A（全量统一事件快照）** ——
+> `TenantStatusPort` / `OrgReferencePort.hasMembers` / `FileQuotaPort` 三处跨上下文读统一走
+> 「A21 高优先级事件通道 → 本地快照 → 失败重试 + 死信告警」，domain 端口只读本地快照，
+> **禁止为削减一致性窗口而在前置校验里实时 Feign 复核**；字典 `ItemNotReferencedSpec` 的 OHS 实时查
+> 是**唯一已裁决例外**。§第一部分2 新增「ACL 快照时效统一策略」条款、第三部分实现约定补第 7 条、
+> 事件总表第 3 / 6 组订阅方按方案 A 的落地推论补 Org / File（**不新增事件、不改载荷、总表仍 1~12 组**）；
+> 决策记录补 C06 行、风险说明补第 12 条（A7 脏窗口与配额窗口属已接受取舍）。
+> **本体零改动**：A1~A23 条文一字未动，A21 只是被采纳为统一模板；C05 已升 V2.7，故本体版本仍 **V2.7**、
+> 本文版本号不升；**不改任何 `.java`**、不升 POM、不出本体变更单、不新增待办。
+> 裁决依据见 `backend/README-C06-ACL快照时效统一策略交付说明.md`。
 
 ---
 
@@ -123,6 +134,21 @@ flowchart LR
 | 审计 | **事件订阅，异步 append-only** | 订阅各上下文事件 + 接口切面双保险；查询侧单独只读服务并实施 A17 |
 
 > **取舍理由（防止被误读为违反 DDD）**：同库同上下文的两个聚合用本地事务不是反模式；领域事件的解耦价值在**跨上下文**，而非把同一库里的两张表拆成异步。此取舍已写进本体风险说明。
+
+#### ACL 快照时效统一策略（C06 / 方案 A，建模层正式条款）
+
+> 上表「跨上下文的读」一行早已把一致性策略定为 **ACL + 本地快照 + 缓存**；C06 方案 A 把其中
+> 未逐项列明的 `hasMembers` 与配额快照**显式纳入同一口径**，不是新增策略。现行语义以本条款为准。
+
+| 项 | 口径 |
+|---|---|
+| 统一范围 | `TenantStatusPort`（租户状态 / A14）、`OrgReferencePort.hasMembers`（A7 禁删前置）、`FileQuotaPort.maxFileSizeBytes`（A12 配额上界）三处；**均为跨上下文读** |
+| 刷新机制 | 一律**事件驱动本地快照**：复用 A21 已裁决的高优先级通道（partition key = `tenantId`）+ 失败重试 + 死信告警 + 消费端 `eventId` SETNX 幂等；**禁止下游主动拉取补偿**（A21 原文），**禁止在 domain 前置校验里实时 Feign 复核**（方案 A 否决 B 的核心） |
+| 事件源 | 第 6 组 Tenant 4 个生命周期事件 + `PackageChanged`（配额重载）；第 3 组 `MemberJoined` / `MemberLeft`（载荷带 `orgId`，按 org 聚合成员数）。**均为既有事件，零新增事件、零载荷变更** |
+| domain 边界 | 三个端口签名不变、domain 只读一个布尔 / 一个 `long`；键名解析、全局上限、组合规则、快照读取与重建**全部留在 infrastructure ACL 适配器**，不进 domain |
+| 唯一例外 | 字典 `ItemNotReferencedSpec.isReferenced` **必须走 OHS 开放接口实时查**（已裁决，属约束非待办），不纳入快照口径；C06 不改变该结论 |
+| 已接受代价 | A7 禁删与配额判定存在一致性窗口，属用户拍板 A 时接受的取舍，**不自行补二次确认 / 实时复核**；详见「决策记录与剩余风险」第 12 条 |
+| 本体关系 | A21 条文一字未改，仅被采纳为三处共用的模板；**本体仍 V2.7 / A1~A23，零改动、不升版、不出变更单** |
 
 ### 3. 事件信封统一结构
 
@@ -698,10 +724,10 @@ classDiagram
 |---|---|---|---|---|---|
 | 1 | IdentityCreated（纯通知） | Auth | 异步 | Audit、欢迎流程（**不创建成员**） | 是 |
 | 2 | IdentityDisabled / PasswordChanged | Auth | 异步 | Auth 会话失效(A14)、Audit | 是 |
-| 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色、Audit | 是 |
+| 3 | MemberJoined / MemberLeft | Auth | 异步 | Permission 授予/回收角色、**Org(`hasMembers` 快照，C06)**、Audit | 是 |
 | 4 | UserLocked / **UserUnlocked** | Auth | 异步 | Audit、风控 | 是 |
 | 5 | LoginSucceeded / LoginFailed / TenantSwitched / **MemberDutySwitched** | Auth | 异步 | Audit、风控 | 是 |
-| 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / **TenantEnabled** / TenantExpired / **TenantExpireExtended** / PackageChanged | Tenant | 异步 | 全局 ACL 快照、Permission、Auth、Audit | 是 |
+| 6 | TenantCreated / **TenantInitFailed** / TenantDisabled / **TenantEnabled** / TenantExpired / **TenantExpireExtended** / PackageChanged | Tenant | 异步 | 全局 ACL 快照（含 **File 配额快照，C06**）、Permission、Auth、Audit | 是 |
 | 7 | RolePermissionAssigned / RoleGranted / RoleRevoked / **DutyConflictRejected** / DataScopeChanged | Permission | 异步 | Auth(permVersion INCR)、DataScopeResolver、Audit | 是 |
 | 8 | PermissionCreated / PermissionDeleted / MenuTreeChanged | Permission | 异步 | 前端展示、Audit | 是 |
 | 9 | OrgCreated / OrgMoved / OrgDisabled / OrgTreeChanged（**V2.4 零新增事件，载荷语义不变**） | Org | 异步 | Permission 组织快照（仅拓扑）、前端树灰显、Audit | 是 |
@@ -739,6 +765,14 @@ classDiagram
 4. **达梦/MySQL 兼容**（V2.0 补齐）：表名加 `sys_` 前缀避保留字；禁用 MySQL 专有语法；`OrgPath` 前缀匹配统一 `LIKE`；JSON 字段用 CLOB + 应用层解析；分页走 MyBatis-Plus 方言插件；字段注释与本体术语逐字对齐。
 5. **写幂等（V2.6 / A22）**：第 11 组 `FileDeleted` 与第 12 组 `ConfigChanged` **只在聚合状态确实变化时产生**；目标值 / 状态未变的写命令不注册事件、不递增 `version`，但域隔离与策略校验不得跳过。重复调用的操作痕迹由 A8 `OperationLog` 独立记录，不靠重复领域事件承载。
 6. **终止型事实不进事件通道（C03 / 方案 B）**：`AuditLogAccessed` 不参与 `registerEvent` / Outbox / MQ 投递 / 消费端幂等表；Step 4 生成 Outbox 与订阅配置时**只按上表第 1~12 组展开**，Audit 仅为订阅方。
+7. **ACL 快照时效统一（C06 / 方案 A）**：`TenantStatusPort` / `OrgReferencePort.hasMembers` /
+   `FileQuotaPort` 三处跨上下文读的**生产适配器**一律「事件重建本地快照」，复用 A21 既有高优先级通道
+   （partition key = `tenantId`、失败重试、死信告警、`eventId` SETNX 幂等）；**禁止主动拉取补偿、
+   禁止在 domain 前置校验里实时 Feign 复核**。事件源：第 6 组 Tenant 4 事件 + `PackageChanged`（配额）、
+   第 3 组 `MemberJoined` / `MemberLeft`（`hasMembers`，按 `orgId` 聚合成员数）。字典 `isReferenced`
+   的 OHS 实时查为唯一例外（已裁决，不属快照口径）。Step 3 的 `InMemoryTenantStatusPort` 等
+   in-memory 夹具只是三层贯通样板形状，**不是生产 ACL，本轮不改**；Step 4 生成 ACL 适配器时按
+   §第一部分2「ACL 快照时效统一策略」条款展开，不得顺手加实时复核回退到被否决的 B。
 
 ---
 
@@ -767,6 +801,7 @@ classDiagram
 | C03 | 终止型事实在事件总表的文档口径 | **B**：`AuditLogAccessed` 移出事件总表（收敛为第 1~12 组），新增「终止型事实（非领域事件）」小节并给出编号映射；§7 与上下文交互图同步刷新。**本体零改动 / 代码零改动**，否决 A（保留行补注）与 C（只加旁注），详见 `backend/README-C03-终止型事实移出事件总表交付说明.md` |
 | C04 | `SystemConfig` 是否持久化租户归属 | **A**：不持久化，维持本体 §3 六属性；租户维度明文化为查询 / 事件 / 存储上下文，不得反向补为聚合字段；§8 新增「租户归属不落聚合」条款，唯一性与 A1 兜底移交 C08 / C09。**本体零改动 / 代码零改动 / 不升版 / 不出变更单**，否决 B（升 V2.7 加 DataProperty，会分叉「PLATFORM 层 `tenantId` 取值」子决策、与 A4-2 哨兵及 A15 交互）与 C（建模层加携带 `tenantId` 的值对象，踩「先写代码后补本体」红线），详见 `backend/README-C04-租户归属不落聚合交付说明.md` |
 | V2.7 / C05 | 数值值域边界（0 字节文件 / `costMs` 未知耗时） | **B + B + A**：主方向 **B**（升 V2.7 写入本体，否决 A 技术约束明文化 / C 全下沉策略端口）；第 1 拍 **B**（`fileSize > 0`，0 字节空文件为非法值，否决 A 允许 0 与助手倾向 C「准入归 C15」）；第 2 拍 **A**（`-1` 哨兵，否决 B 可空 `null` 全链路改造 / C `0` 兼作）。新增 **A23**（数值值域公理，两款），§6 / §7 不变量行与类图同步；异常码沿用 A12 / A8、不新增；与 C15 运维取值划清边界。**L0 五项全清零**，详见 `../12-本体变更单-V2.6至V2.7.md` |
+| C06 | ACL 快照时效统一策略 | **A**：三处跨上下文读（`TenantStatusPort` / `hasMembers` / `FileQuotaPort`）统一「事件驱动本地快照」，复用 A21 高优先级通道、禁止主动拉取补偿与实时 Feign 复核；字典 OHS 实时查为唯一已裁决例外。事件源均为既有事件，**零新增事件 / 零载荷变更 / 总表仍 1~12 组**。**否决助手倾向 B**（分层混合：仅 `hasMembers` 实时复核）与 C（一律实时 OHS）；A7 脏窗口与配额窗口属已接受取舍。**本体零改动（仍 V2.7 / A1~A23）、`.java` 零改动、不升 POM、不出本体变更单**，详见 `backend/README-C06-ACL快照时效统一策略交付说明.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -792,3 +827,10 @@ classDiagram
     `C15.operationalValues ∩ A23.numericDomains = ∅`；生成 DDL 时以
     `file_size > 0` / `cost_ms >= -1` CHECK 落实，前端 TS 用 `number` + 注释标注 `-1` 语义，
     **不引入新类型、不新增异常码**（违规沿用 A12 / A8）。属已接受取舍，不自行补「可空」改造。
+12. ACL 快照一致性窗口（C06 / 方案 A）：三处跨上下文读统一事件驱动本地快照后，
+    `hasMembers` 的脏窗口可能让「成员刚入住 → 立刻删组织」被 A7 前置校验误判为无成员而**误放行删除**
+    （不可逆）；`PackageChanged` 的窗口可能短期按旧套餐配额上传。二者是用户拍板 A 时**已接受的取舍**
+    （B 的实时 Feign 复核被否决），**不自行补二次确认 / 删除前实时复核 / 快照版本号兜底**。
+    Step 4 须：① 复用 A21 高优先级通道 + 失败重试 + 死信告警缩短窗口；② 消费延迟纳入告警
+    （沿用第 4 条 tenant 事件 >1s 口径）；③ 运维手册写明 A7 删除校验依赖快照时效。
+    若将来业务要求零窗口，须另走裁决，**不得在 ACL 适配器里偷偷加实时复核回退到 B**。
