@@ -28,6 +28,8 @@ import java.util.Objects;
  *  - A10：TENANT 覆盖 PLATFORM（解析侧由 ConfigScopeSpec 承担，本聚合只保证 scope 不可变）；
  *  - A15：scope=PLATFORM 仅平台域可读写、平台域不得碰 TENANT 配置；
  *  - A16：DutySeparationMatrix 不得作为配置项运行期修改（建模 §8 不变量）；
+ *  - A22（V2.6）：目标值 / 状态未变的写命令幂等——不改状态、不递增 {@code version}、
+ *    不产生领域事件；但前置校验（A1 / A15 / A10 等）仍须完整执行；
  *  - 裁决 A：configKey 目录 / 命名规范 / 运行时新增开关全部由策略端口注入。
  *
  * 【刻意不提供的方法】changeKey / changeScope / enable / disable / markDeleted：
@@ -95,9 +97,14 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
      * 修改配置值。A15 域隔离 + 裁决 A 目录复核先于状态变更；
      * A10 类型匹配由新的 {@link TypedValue} 在构造时自检。
      *
-     * 【幂等性未裁决，不静默吞掉】本体 / 建模未定义「写入相同值是否发事件」，
-     * 本实现按「每次写操作都是一等事实」处理，不做静默去重，
-     * 避免自行假设业务规则；该口径已登记为 Step 4 待确认项。
+     * 【A22 / V2.6 已裁决：值未变即幂等】目标值与当前值相同时早退：
+     * 不赋值、不注册事件、不递增 {@code version}（{@code registerEvent} 会自增版本，
+     * 故早退必须发生在注册事件之前）。
+     *
+     * 幂等分支刻意放在**前置校验之后**：A15 与目录策略每次调用都要执行，
+     * 否则「同值写入」会变成绕过域隔离的探测通道。重复调用这一操作事实由
+     * A8 的 {@code OperationLog} 留痕，不靠重复的领域事件承载。
+     * 判定按 {@link TypedValue#equals(Object)} 的 {@code valueType + rawValue}。
      */
     public void changeValue(TypedValue newValue, String requesterTenantId,
                             ConfigKeyCatalogSpec catalogSpec,
@@ -109,11 +116,19 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
 
         domainSpec.assertAccessible(requesterTenantId, this);   // A15
         catalogSpec.assertKnown(configKey);                     // 策略收紧后不得再改值
+        if (configValue.equals(newValue)) {                     // A22：同值幂等
+            return;                                             // 不发事件 ⇒ 不 bumpVersion
+        }
         this.configValue = newValue;
         registerEvent(changed(ConfigChangeType.VALUE_CHANGED, requesterTenantId, now));
     }
 
-    /** 修改描述（本体 description 属性）；与改值同受 A15 与目录策略约束 */
+    /**
+     * 修改描述（本体 description 属性）；与改值同受 A15 与目录策略约束。
+     *
+     * 【A22 / V2.6】{@code null} 归一化为 {@code ""} 后与当前描述比较，相同则幂等早退；
+     * 该判定口径由 A22「值未变即幂等」直接给出，不是新增业务规则。
+     */
     public void changeDescription(String newDescription, String requesterTenantId,
                                   ConfigKeyCatalogSpec catalogSpec,
                                   PlatformDomainConfigSpec domainSpec, Instant now) {
@@ -123,7 +138,11 @@ public final class SystemConfig extends AggregateRoot<ConfigId> {
 
         domainSpec.assertAccessible(requesterTenantId, this);
         catalogSpec.assertKnown(configKey);
-        this.description = newDescription == null ? "" : newDescription;
+        String normalized = newDescription == null ? "" : newDescription;
+        if (description.equals(normalized)) {                   // A22：同描述幂等
+            return;                                             // 不发事件 ⇒ 不 bumpVersion
+        }
+        this.description = normalized;
         registerEvent(changed(ConfigChangeType.DESCRIPTION_CHANGED, requesterTenantId, now));
     }
 

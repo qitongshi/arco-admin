@@ -27,6 +27,8 @@ import java.util.Objects;
  *  - A12：只存元数据；类型白名单与大小上限在创建前置校验；逻辑删除 + FileDeleted 事件驱动异步物理清理；
  *  - A1 / A15：请求方域必须与文件归属域一致，平台域不得访问真实租户文件；
  *  - A1：storageKey 必须含归属租户前缀（格式由策略端口注入）；
+ *  - A22（V2.6）：已删除状态重复调用 {@code markDeleted} 为幂等写命令——
+ *    不改写状态、不递增 {@code version}、不产生领域事件，前置校验仍完整执行；
  *  - 裁决 A：MIME 白名单 / 大小上限与配额键名 / storageKey 前缀格式三处运维取值全部外置。
  *
  * 【刻意不提供的方法】changeName / changeStorageKey / changeTenant / restoreDeleted / 物理 delete：
@@ -109,12 +111,13 @@ public final class FileResource extends AggregateRoot<FileId> {
     /**
      * A12 逻辑删除：只置标记 + 发 FileDeleted，不触碰对象存储。
      *
-     * 【幂等口径待确认 Q1】本体未定义重复删除语义。本轮按「单向终态幂等」处理：
-     * 已删除时不再发事件，避免重复事件触发重复物理清理（与本体 A7 组织停用
-     * 「单向终态、幂等」同款口径，但 A7 并未覆盖文件，故明确登记为未裁决项，
-     * 不视为本体已定义）。
+     * 【A22 / V2.6 已裁决】单向终态幂等：已删除时不再赋值、不再注册事件、
+     * 不递增 {@code version}。该行为此前按 A7 同款口径登记为 file 交付说明 Q1
+     * 待确认项，现由 A22「值未变即幂等」正式覆盖；**代码逻辑零改动，仅刷新口径**，
+     * 避免重复事件触发重复物理清理。
      *
-     * 域隔离校验即便在幂等分支也照常执行，避免删除接口被用作跨租户探测。
+     * 域隔离校验即便在幂等分支也照常执行（A22 明文要求前置校验不得跳过），
+     * 避免删除接口被用作跨租户探测。
      */
     public void markDeleted(String requesterTenantId,
                             PlatformDomainFileSpec domainSpec,

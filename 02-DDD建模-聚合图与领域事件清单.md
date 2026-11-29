@@ -1,7 +1,7 @@
-# DDD 建模输出 V2.5 —— 聚合图 + 领域事件清单
+# DDD 建模输出 V2.6 —— 聚合图 + 领域事件清单
 
-> 本文从《领域本体 V2.5》派生，**不新增本体之外的概念**。
-> 所有聚合边界严格由本体约束（**公理 A1~A21，V2.3 补齐 A20 后序列连续，V2.4 / V2.5 均不占新公理号**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
+> 本文从《领域本体 V2.6》派生，**不新增本体之外的概念**。
+> 所有聚合边界严格由本体约束（**公理 A1~A22，V2.6 占用 A22「写操作幂等与领域事件产生公理」**）决定；领域事件是跨上下文解耦的手段，同上下文跨聚合用本地事务（已裁决）。
 > 本文是 **Step 3 领域层编码**的直接输入。
 >
 > V1.1 → V2.0 同步内容：三员管理（双层职责分离）、薄 token / A14 会话持续有效性、邀请入住同步强一致、
@@ -38,6 +38,12 @@
 > **不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法，不新增公理编号**；`AuditReadContext` /
 > `AuditQueryService` / `AuditLogAccessed` 契约不变。
 > 变更依据见 `10-本体变更单-V2.4至V2.5.md`。
+>
+> V2.5 → V2.6 同步内容（**A22 写操作幂等与领域事件产生公理**）：§6 File 与 §8 Config 不变量行补
+> 「写命令目标值 / 状态未变化 ⇒ 幂等、不发事件、不改 version，前置校验仍完整执行」；
+> 事件总表第 11 / 12 组实现约定补 A22 注记。**不新增聚合 / 实体 / 事件 / 枚举 / 状态流转方法**；
+> `SystemConfig.changeValue` / `changeDescription` 加同值幂等早退，`FileResource.markDeleted` 逻辑零改动。
+> 变更依据见 `11-本体变更单-V2.5至V2.6.md`。
 
 ---
 
@@ -559,7 +565,7 @@ classDiagram
 |---|---|
 | 规约 | `FileTypeWhitelistSpec`、`FileSizeLimitSpec`（配额来自 Tenant 快照） |
 | 仓储 | `FileResourceRepository`：`findById` / `findByTenantAndBiz` / `save` |
-| 不变量 | A12 只存元数据；逻辑删除 + `FileDeleted` 事件驱动异步物理清理；storageKey 含租户前缀；**平台域不得访问真实租户文件**(A15) |
+| 不变量 | A12 只存元数据；逻辑删除 + `FileDeleted` 事件驱动异步物理清理；storageKey 含租户前缀；**平台域不得访问真实租户文件**(A15)；**A22：重复 `markDeleted` 幂等（不发事件 / 不改 version），但 A1/A15 前置校验不得跳过** |
 
 **领域事件**：`FileUploaded`、`FileDeleted` → 存储清理、Audit。
 
@@ -640,7 +646,7 @@ classDiagram
 |---|---|
 | 规约 | `ConfigTypeMatchSpec`、`ConfigScopeSpec`(A10)、**`PlatformDomainConfigSpec`(A15：scope=PLATFORM 仅平台域可读写)** |
 | 仓储 | `SystemConfigRepository`：`findByScopeAndKey` / `findAllEffective(tenantId)` / `save` |
-| 不变量 | `DutySeparationMatrix` **不落在 SystemConfig 里**（避免变成可运行时修改的配置），固化为不可变值对象 |
+| 不变量 | `DutySeparationMatrix` **不落在 SystemConfig 里**（避免变成可运行时修改的配置），固化为不可变值对象；**A22：写入相同 `configValue` / `description` 幂等（不发 `ConfigChanged` / 不改 version），A10/A15 前置校验仍完整执行** |
 
 **领域事件**：`ConfigChanged` → 各上下文配置快照刷新、Audit。
 
@@ -670,6 +676,7 @@ classDiagram
 2. 消费端 `eventId` Redis SETNX 幂等（TTL 24h），业务处理与幂等标记同一本地事务。
 3. 分区策略见 §第一部分3（租户级用 tenantId、全局高频用 identityId、平台低频用固定 key）。
 4. **达梦/MySQL 兼容**（V2.0 补齐）：表名加 `sys_` 前缀避保留字；禁用 MySQL 专有语法；`OrgPath` 前缀匹配统一 `LIKE`；JSON 字段用 CLOB + 应用层解析；分页走 MyBatis-Plus 方言插件；字段注释与本体术语逐字对齐。
+5. **写幂等（V2.6 / A22）**：第 11 组 `FileDeleted` 与第 12 组 `ConfigChanged` **只在聚合状态确实变化时产生**；目标值 / 状态未变的写命令不注册事件、不递增 `version`，但域隔离与策略校验不得跳过。重复调用的操作痕迹由 A8 `OperationLog` 独立记录，不靠重复领域事件承载。
 
 ---
 
@@ -694,6 +701,7 @@ classDiagram
 | 裁决 4/5 | 邀请入住 | 同步强一致（本地事务） |
 | 裁决 5/5 | Step 编号 | 回归五阶段法 + 留痕 |
 | V2.5 / C01 | A17 × A15 | **B**：A15 优先，平台审计员仅读 `PLATFORM` 哨兵域日志；否决 A / C，详见 `10-本体变更单-V2.4至V2.5.md` |
+| V2.6 / C02 | 写操作幂等口径 | **B**：值未变即幂等、不发事件，新增 **A22** 收敛 A7 / A19 / A21 先例；`config` 向 `file` 对齐；否决 A / C，详见 `11-本体变更单-V2.5至V2.6.md` |
 
 **剩余风险（不阻塞，持续关注）**
 
@@ -704,3 +712,4 @@ classDiagram
 5. 双层三员初始化门槛（平台 3 个自然人、租户兼任需审批），审批链路本身入审计。
 6. 审计独占使系统管理员排障需走人工导出流程，写入运维手册。
 7. 跨租户审计追溯通道缺失（V2.5 / C01=B）：平台审计员仅可读 `PLATFORM` 哨兵域日志，平台侧不能直接调阅真实租户日志；属已接受取舍，如需恢复须另走本体变更定义受控通道，禁止在 ACL / 代码里开后门。
+8. 写幂等后重复操作不再产生领域事件（V2.6 / C02=B / A22）：重复点击、轮询保存只有 `OperationLog` 留痕，订阅方收不到「又调用了一次」的通知；这是刻意取舍，Step 4 运维手册需写明排障时查审计日志而非事件流。

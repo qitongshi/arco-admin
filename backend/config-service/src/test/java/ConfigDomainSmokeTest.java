@@ -25,6 +25,7 @@ import java.util.Set;
  * config-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
  * 覆盖：A1（域参数）/ A10（类型匹配 + 覆盖顺序）/ A15（平台域隔离）/ A16（矩阵禁令）、
+ * A22（V2.6 写幂等：同值不发事件 / 不改 version / 前置校验不得跳过）、
  * 建模 §8 聚合与事件契约，以及【裁决 A】三处运维留白的策略注入与「零硬编码」禁令。
  */
 public final class ConfigDomainSmokeTest {
@@ -382,11 +383,66 @@ public final class ConfigDomainSmokeTest {
         cfg.changeDescription(null, "t1", open, domain, NOW);
         check("changeDescription：null 归空串", "".equals(cfg.description()));
 
-        // 幂等性未裁决：相同值仍是一等事实，不静默吞掉
+        // ---------- A22 / V2.6：值未变即幂等，前置校验不得跳过 ----------
         cfg.pullDomainEvents();
+        long baseVersion = cfg.version();
+
         cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
-        check("相同值写入仍发事件（幂等性未裁决，不自行假设）",
+        check("A22：同值写入不发事件", cfg.pullDomainEvents().isEmpty());
+        check("A22：同值写入不改 version", cfg.version() == baseVersion);
+        check("A22：同值写入不改状态", "false".equals(cfg.rawValue()));
+
+        // 判等按 TypedValue 的 valueType + rawValue：同值不同实例仍幂等，换类型不算同值
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        check("A22：同值不同实例仍幂等", cfg.pullDomainEvents().isEmpty());
+        cfg.changeValue(new TypedValue(ValueType.STRING, "false"), "t1", open, domain, NOW);
+        check("A22：valueType 变化不算同值，仍发事件", cfg.pullDomainEvents().size() == 1);
+        check("A22：valueType 变化 version 自增", cfg.version() == baseVersion + 1);
+
+        long beforeDifferentValue = cfg.version();
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"), "t1", open, domain, NOW);
+        check("A22：不同值写入仍发 VALUE_CHANGED",
+                "VALUE_CHANGED".equals(((ConfigEvents.ConfigChanged)
+                        cfg.pullDomainEvents().get(0)).changeType()));
+        check("A22：不同值写入 version 自增", cfg.version() == beforeDifferentValue + 1);
+        cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"), "t1", open, domain, NOW);
+        cfg.pullDomainEvents();                     // 复位到 "false"，保持后续既有断言前提
+
+        // description 同属显式写命令；A22 判定口径为 null → "" 归一化后比较
+        cfg.changeDescription("幂等描述", "t1", open, domain, NOW);
+        cfg.pullDomainEvents();
+        long descVersion = cfg.version();
+        cfg.changeDescription("幂等描述", "t1", open, domain, NOW);
+        check("A22：同描述写入不发事件", cfg.pullDomainEvents().isEmpty());
+        check("A22：同描述写入不改 version", cfg.version() == descVersion);
+        cfg.changeDescription(null, "t1", open, domain, NOW);
+        check("A22：null 归一化为 \"\"，与当前描述不同仍发事件",
                 cfg.pullDomainEvents().size() == 1);
+        check("A22：null 归空串", "".equals(cfg.description()));
+        long emptyDescVersion = cfg.version();
+        cfg.changeDescription(null, "t1", open, domain, NOW);
+        check("A22：描述为 \"\" 时再传 null 幂等不发事件",
+                cfg.pullDomainEvents().isEmpty());
+        cfg.changeDescription("", "t1", open, domain, NOW);
+        check("A22：描述空串同值幂等不发事件", cfg.pullDomainEvents().isEmpty());
+        check("A22：描述连续幂等不改 version", cfg.version() == emptyDescVersion);
+
+        // A22 明文：幂等分支也必须完整执行前置校验，否则同值写会变成跨租户探测通道
+        expectViolation("A22：同值 + 平台域仍执行 A15 校验(A15)", "A15",
+                () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
+                        "PLATFORM", open, domain, NOW));
+        expectViolation("A22：同描述 + 平台域仍执行 A15 校验(A15)", "A15",
+                () -> cfg.changeDescription("", "PLATFORM", open, domain, NOW));
+        ConfigKeyCatalogSpec closedForIdempotent = new ConfigKeyCatalogSpec(
+                new FakeCatalog(Set.of("other.key"), false, true));
+        expectViolation("A22：同值 + 收紧目录仍执行目录策略校验(A10)", "A10",
+                () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
+                        "t1", closedForIdempotent, domain, NOW));
+        expectViolation("A22：同描述 + 收紧目录仍执行目录策略校验(A10)", "A10",
+                () -> cfg.changeDescription("", "t1", closedForIdempotent, domain, NOW));
+        check("A22：幂等前置校验拒绝后状态与 version 不变",
+                "false".equals(cfg.rawValue()) && "".equals(cfg.description())
+                        && cfg.version() == emptyDescVersion);
 
         // A15 在改值前拦截，状态不变。
         // 【边界声明】本体 SystemConfig 无 tenantId 属性，domain 层只能区分「平台域 / 真实租户域」，
@@ -395,8 +451,8 @@ public final class ConfigDomainSmokeTest {
                 () -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "true"),
                         "PLATFORM", open, domain, NOW));
         check("changeValue：A15 拒绝后值未变", "false".equals(cfg.rawValue()));
-        check("A1 边界：另一真实租户域改值不在 domain 层拦截（Step 4 ACL 兜底）", safe(() ->
-                cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
+        check("A1 边界：另一真实租户域写命令不在 domain 层拦截（Step 4 ACL 兜底；A22 下同值写幂等早退）",
+                safe(() -> cfg.changeValue(new TypedValue(ValueType.BOOLEAN, "false"),
                         "other-tenant", open, domain, NOW)));
         cfg.pullDomainEvents();
         expectViolation("changeDescription：平台域改租户配置拒绝(A15)", "A15",

@@ -27,7 +27,8 @@ import java.util.Set;
  * file-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
  * 覆盖：A1（租户隔离 + storageKey 租户前缀）/ A12（只存元数据、类型白名单、
- * 大小上限、逻辑删除）/ A15（平台域隔离）、建模 §6 聚合与事件契约，
+ * 大小上限、逻辑删除）/ A15（平台域隔离）/ A22（V2.6 写幂等与前置校验不跳过）、
+ * 建模 §6 聚合与事件契约，
  * 以及【裁决 A 复用】三处运维留白的策略注入与「零硬编码」禁令。
  *
  * 【测试里的假策略不是 domain 硬编码】下方 lambda / Set.of 全部位于测试源，
@@ -352,11 +353,17 @@ public final class FileDomainSmokeTest {
         check("删除：事件 fileId", "F1".equals(deleted.fileId()));
         check("删除：事件 tenantId", T1.equals(deleted.tenantId()));
 
-        // 幂等：重复删除不再发事件
+        // A22 / V2.6：重复删除是「值未变」的幂等写命令，不发事件、不改 version
         f.markDeleted(T1, new PlatformDomainFileSpec(), NOW);
         check("删除：重复调用仍 isDeleted", f.isDeleted());
         check("删除：重复调用不发事件", f.pullDomainEvents().isEmpty());
         check("删除：重复调用不改 version", 2L == f.version());
+
+        // A22 明文：幂等分支也不得跳过前置校验，否则已删除文件会变成跨租户探测通道
+        expectViolation("A22：已删除后跨租户调用仍抛 A1（前置校验不跳过）", "A1",
+                () -> f.markDeleted(T2, new PlatformDomainFileSpec(), NOW));
+        check("A22：已删除后跨租户拒绝不发事件", f.pullDomainEvents().isEmpty());
+        check("A22：已删除后跨租户拒绝不改 version", 2L == f.version());
 
         // 域隔离在删除路径同样生效，且拒绝时状态不变
         FileResource g = okCreate();

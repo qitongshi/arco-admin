@@ -11,6 +11,11 @@ import java.util.Map;
  * 事件语义在 domain；eventId / traceId / Outbox / RocketMQ SDK 在 infrastructure。
  * 订阅方：各上下文配置快照刷新、Audit。
  *
+ * 【A22 / V2.6】领域事件表达「状态确实变了」，不是「有人调了方法」：
+ * {@code ConfigChanged} 仅在配置值 / 描述确实变化时产生；目标值未变的写命令
+ * 不注册事件、不递增 {@code version}，但域隔离与目录策略校验不得跳过。
+ * 本版只改产生条件，事件载荷与 {@code ConfigChangeType} 一律不变。
+ *
  * 【tenantId 口径】本体 SystemConfig 属性中**没有 tenantId**，租户维度只作为
  * 查询 / 事件上下文存在（与建模 §8 findAllEffective(tenantId) 同款）。
  * 因此事件按 scope 分区：scope=PLATFORM 时为 A4-2 哨兵 "PLATFORM"，
