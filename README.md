@@ -70,4 +70,9 @@ cd frontend
 pnpm install
 pnpm dev            # http://localhost:3000
 pnpm build          # tsc --noEmit + vite build
+pnpm serve          # 静态部署 dist/，监听 $PORT（默认 3000），自带 SPA 深链接回退
 ```
+
+前端为**纯静态 demo**（数据来自 `src/api/client.ts` 的 mock 适配层，不依赖后端、不依赖数据库），
+因此可直接发布到任意静态托管；`serve.mjs` 用于把 `BrowserRouter` 的深链接请求回退到 `index.html`。
+当前线上 demo 通过平台发布通道生成分享链接，链接含 `sharecode` 访问凭据，**不写入仓库文档**。
