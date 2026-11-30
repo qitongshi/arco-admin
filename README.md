@@ -21,6 +21,7 @@
 | 路径 | 说明 |
 |---|---|
 | [`backend/`](backend/) | 后端代码：9 个 Maven 模块（公共基座 + 8 个限界上下文服务） |
+| [`frontend/`](frontend/) | 前端界面首版：Vite + React 18 + TS + Arco Design（Step 5，数据层为可替换 mock 适配层） |
 | [`doc/`](doc/README.md) | 全部过程文档归档索引（本体、建模、变更单、审计台账、交付说明） |
 
 ## 后端模块
@@ -42,8 +43,12 @@
 - **本体**：V2.8，公理 A1~A23 连续、A24 空缺
 - **Step 1 本体 / Step 2 限界上下文 / Step 3 领域层**：完成
 - **Step 4 前置 C 组**：19 项裁决全闭环（C01~C10 决策 + C11~C19 实现清单）
-- **Step 4 主体实现 / Step 5 前端**：待推进
+- **Step 5 前端界面**：首版完成（`frontend/`，Arco Design；数据层为可替换 mock 适配层，待接 Step 4 真实接口）
+- **Step 4 主体实现**：待推进（interfaces / OpenAPI / DTO 尚未产出）
 - 领域层为零框架、零跨上下文 import 的纯 Java 实现，九套冒烟测试共 1235 项断言全通过
+
+> Step 5 首版严格保持**本体零改动**：不升 V2.9、不新增公理与字段；后端尚无 HTTP 接口，
+> 故前端数据访问统一收敛到 `frontend/src/api/client.ts`，接入真实后端时只替换该层。
 
 ## 关键文档入口
 
@@ -51,10 +56,18 @@
 - [领域本体与限界上下文（V2.8）](doc/01-本体与建模/01-通用后台基础领域本体与限界上下文.md)
 - [DDD 建模：聚合图与领域事件清单](doc/01-本体与建模/02-DDD建模-聚合图与领域事件清单.md)
 - [Step 4 前置 C 组待办台账](doc/03-审计与台账/09-Step4前置-C组待办台账.md)
+- [Step 5 前端界面首版交付说明](doc/04-交付说明/README-Step5-前端界面首版交付说明.md)
 
 ## 构建
 
 ```bash
+# 后端：领域层编译
 cd backend
 mvn -q -DskipTests compile
+
+# 前端：Step 5 首版
+cd frontend
+pnpm install
+pnpm dev            # http://localhost:3000
+pnpm build          # tsc --noEmit + vite build
 ```
