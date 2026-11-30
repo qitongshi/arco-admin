@@ -24,6 +24,14 @@ import java.util.Optional;
  *
  * 【无删除方法】本体 A7 的禁删清单不含配置项，建模 §8 也未定义配置删除事件，
  * 故不臆造 markDeleted / delete 契约。
+ *
+ * 【C09 / 方案 A · A1 兜底落地层】跨真实租户隔离（A1）的硬兜底落在本仓储的
+ * infrastructure 查询实现，而不是 ACL 适配器或网关：所有接收 {@code tenantId} 的方法，
+ * 其 SQL / Redis 查询条件必须由统一基类 / 模板强制注入「租户谓词」
+ * （TENANT 层按给定 tenantId 过滤，PLATFORM 哨兵域不得带出任何真实租户配置），
+ * 业务代码无法省略该谓词、禁止提供绕过 tenantId 的裸查询入口。domain 签名不变、
+ * 规约仍只判「平台域 / 真实租户域」（A15），「哪个真实租户」由查询层兜底。
+ * 详见建模文档 §「跨真实租户 A1 兜底落地层」条款与台账 C09。
  */
 public final class ConfigRepositories {
 

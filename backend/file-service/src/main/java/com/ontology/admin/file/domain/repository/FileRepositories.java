@@ -21,6 +21,13 @@ import java.util.List;
  *
  * 【只存元数据】本仓储存取的是 FileResource 聚合，不含二进制流；
  * 对象存储的读写属 infrastructure 适配器，不在 domain 契约内。
+ *
+ * 【C09 / 方案 A · A1 兜底落地层】上方 A15 过滤义务即 A1 硬隔离的落地要求：
+ * 跨真实租户隔离的硬兜底落在本仓储 infrastructure 查询实现，而非 ACL 适配器或网关。
+ * {@code findByTenantAndBiz} 的查询条件必须由统一基类 / 模板强制注入「租户谓词」
+ * （按给定 tenantId 过滤、PLATFORM 哨兵域不得带出真实租户文件），业务代码无法省略，
+ * 禁止提供绕过 tenantId 的裸查询入口。domain 签名不变；「哪个真实租户」由查询层兜底。
+ * 详见建模文档 §「跨真实租户 A1 兜底落地层」条款与台账 C09。
  */
 public final class FileRepositories {
 

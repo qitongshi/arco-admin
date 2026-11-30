@@ -11,8 +11,11 @@ import com.ontology.admin.auth.domain.model.shared.UserId;
 import com.ontology.admin.auth.domain.specification.AuthSpecifications;
 import com.ontology.admin.auth.infrastructure.session.InMemoryTokenIssuer;
 import com.ontology.admin.auth.interfaces.ApiException;
+import com.ontology.admin.auth.interfaces.ApiErrors;
 import com.ontology.admin.auth.interfaces.AuthDtos;
+import com.ontology.admin.common.domain.DomainErrorMapping;
 import com.ontology.admin.common.domain.DomainEvent;
+import com.ontology.admin.common.domain.DomainRuleViolation;
 
 import java.util.Set;
 
@@ -174,6 +177,30 @@ public class LayeredSmokeTest {
         expectApi("退出后会话失效（A14 → 401）", 401, "A14",
                 () -> w.authApi.assertSession(new AuthDtos.AssertSessionRequest(
                         auditLogin.sessionId(), null)));
+
+        System.out.println("\n[8] C10 共享异常映射表（方案 A / 共享内核 + A20 升 409）");
+        check("C10：A2 → 401", DomainErrorMapping.statusOf("A2") == 401);
+        check("C10：A14 → 401", DomainErrorMapping.statusOf("A14") == 401);
+        check("C10：A1 → 403", DomainErrorMapping.statusOf("A1") == 403);
+        check("C10：A15 → 403", DomainErrorMapping.statusOf("A15") == 403);
+        check("C10：A16 → 403", DomainErrorMapping.statusOf("A16") == 403);
+        check("C10：A17 → 403", DomainErrorMapping.statusOf("A17") == 403);
+        check("C10：A11 → 409", DomainErrorMapping.statusOf("A11") == 409);
+        check("C10：A13 → 409", DomainErrorMapping.statusOf("A13") == 409);
+        check("C10：A20 → 409（升档，原 default 400）", DomainErrorMapping.statusOf("A20") == 409);
+        check("C10：A21 → 409（升档，原 default 400）", DomainErrorMapping.statusOf("A21") == 409);
+        check("C10：A18 → 400（未升档）", DomainErrorMapping.statusOf("A18") == 400);
+        check("C10：A19 → 400（未升档）", DomainErrorMapping.statusOf("A19") == 400);
+        check("C10：A12 → 400（default）", DomainErrorMapping.statusOf("A12") == 400);
+        check("C10：未知公理 → 400 兜底", DomainErrorMapping.statusOf("A99") == 400);
+        check("C10：null → 400 兜底", DomainErrorMapping.statusOf(null) == 400);
+        DomainErrorMapping.HttpError e20 = DomainErrorMapping.of(new DomainRuleViolation("A20", "挂到停用分支"));
+        check("C10：of(A20) 状态码 409", e20.status() == 409);
+        check("C10：of(A20) 错误码 DOMAIN_A20", "DOMAIN_A20".equals(e20.code()));
+        check("C10：of(A20) 载荷公理号 A20", "A20".equals(e20.axiom()));
+        DomainErrorMapping.HttpError facade = ApiErrors.of(new DomainRuleViolation("A13", "唯一性冲突"));
+        check("C10：auth 门面委托共享表（A13 → 409）", facade.status() == 409);
+        check("C10：门面返回类型即共享 HttpError", facade instanceof DomainErrorMapping.HttpError);
 
         long total = w.outbox.published().stream().map(DomainEvent::eventType).distinct().count();
         check("Outbox 事件类型覆盖完整（>=6 类）", total >= 6);

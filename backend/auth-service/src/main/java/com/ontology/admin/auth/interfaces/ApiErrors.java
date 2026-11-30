@@ -1,29 +1,21 @@
 package com.ontology.admin.auth.interfaces;
 
+import com.ontology.admin.common.domain.DomainErrorMapping;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 
 /**
- * 领域异常 → HTTP 语义映射（Step 3 续不引 Spring，只定义映射表）。
- * Step 4 换成 @RestControllerAdvice 时直接复用 ApiErrors.of()，业务代码零改动。
+ * 领域异常 → HTTP 语义映射（auth 上下文门面）。
+ *
+ * <p>【C10 / 方案 A】映射表已上提 common-domain 的 {@link DomainErrorMapping}，供 8 个上下文
+ * 共享单点复用；本类保留为 auth 的接口层门面，{@code of()} 一律委托，不再自带 switch，
+ * 杜绝「同一公理在不同服务返回不同状态码」的口径漂移。Step 4 换成
+ * {@code @RestControllerAdvice} 时直接复用，业务代码零改动。</p>
  */
 public final class ApiErrors {
 
     private ApiErrors() {}
 
-    /** 需随 ApiException 一同序列化，故显式实现 Serializable 并声明版本号 */
-    public record HttpError(int status, String code, String axiom, String message)
-            implements java.io.Serializable {
-        private static final long serialVersionUID = 1L;
-    }
-
-    public static HttpError of(DomainRuleViolation e) {
-        String axiom = e.axiom();
-        int status = switch (axiom) {
-            case "A2", "A14" -> 401;              // 认证失败 / 会话失效
-            case "A1", "A15", "A16", "A17" -> 403; // 租户隔离 / 平台域 / 三权分立 / 审计独占
-            case "A11", "A13" -> 409;             // 状态机冲突 / 唯一性冲突
-            default -> 400;
-        };
-        return new HttpError(status, "DOMAIN_" + axiom, axiom, e.getMessage());
+    public static DomainErrorMapping.HttpError of(DomainRuleViolation e) {
+        return DomainErrorMapping.of(e);
     }
 }
