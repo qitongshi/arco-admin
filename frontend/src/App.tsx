@@ -82,7 +82,32 @@ function AppRoutes() {
 
 export default function App() {
   const [ready, setReady] = useState(false);
-  useEffect(() => { void bootstrapSession().then(() => setReady(true)); }, []);
+  const [bootError, setBootError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void bootstrapSession()
+      .then(() => setReady(true))
+      .catch((e: unknown) => {
+        const err = e as { status?: number; axiom?: string; message?: string };
+        const detail = err?.message
+          ? `（${err.status ?? '?'} ${err.axiom ?? ''} ${err.message}）`
+          : '';
+        setBootError(`后端不可用或会话初始化失败${detail}，请确认 runtime-service 已启动后重试。`);
+      });
+  }, []);
+
+  if (bootError) {
+    return (
+      <div style={{ padding: 40 }}>
+        <Result
+          status="500"
+          title="服务不可用"
+          subTitle={bootError}
+          extra={<Button type="primary" onClick={() => window.location.reload()}>重试</Button>}
+        />
+      </div>
+    );
+  }
 
   if (!ready) return <Spin loading style={{ width: '100%', height: '100vh' }} />;
 
