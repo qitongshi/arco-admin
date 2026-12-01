@@ -2,7 +2,7 @@
  * 静态部署服务器：服务 frontend/dist，并为 BrowserRouter 提供 SPA fallback。
  *
  * 用途：平台发布 / 任意「单端口静态托管」环境。监听 PORT 环境变量并绑定 0.0.0.0。
- * 与业务无关，不引入任何本体概念；前端仍为纯静态 demo（数据来自 src/api/client.ts 的 mock 适配层）。
+ * 与业务无关，不引入任何本体概念；前端为已接通真实后端的 SPA，API 经 /api/v1/* 反向代理到 runtime-service。
  */
 import http from 'node:http';
 import fs from 'node:fs';

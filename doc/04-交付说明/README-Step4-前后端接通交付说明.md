@@ -82,10 +82,12 @@
 
 ## 六、公网 demo 状态与已接受取舍
 
-1. 上一轮发布的公网分享链接背后是纯静态 `dist/`。本轮 `pnpm build` 后，页面已改为调用
-   `/api/v1/*`，但**已运行的静态服务仍是旧版无代理代码**，因此公网 API 请求会落到 SPA
-   fallback（返回 HTML）而非后端 JSON —— 公网 demo 需重启静态服务（加载新版 `serve.mjs`）
-   并确认后端进程常驻后才能恢复。此动作会覆盖分享链接现有内容，须用户当轮授权后执行。
+1. 已按用户当轮授权重新发布公网 demo：旧 3000 端口进程已停止，发布脚本加载新版 `serve.mjs`
+   （含 `/api/*` 反向代理），覆盖同一分享链接。公网验证通过：页面 200 HTML；`/api/v1/health`
+   返回 `{"status":"UP","mode":"C14-readonly-demo","ontology":"V2.8"}`；`/api/v1/users` 返回 6 条
+   真实 JSON；`/api/v1/operation-logs` 无头/非审计员返回 403 A17，`AUDIT_ADMIN` 返回 1 条
+   `tenantId=PLATFORM` 日志；字典 `biz_industry` 仅返回 ENABLED 项。分享链接带 `sharecode`
+   访问凭据，属链接组成部分，不写入仓库文档。
 2. demo 数据源是 JSON 快照：重启后端会丢失演示中的任何内存变更；本版本就没有写接口，
    因此无状态丢失风险。
 3. 后端在沙箱前台进程运行，会话结束即停止；生产部署需要 systemd / 容器编排常驻，

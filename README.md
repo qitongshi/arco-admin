@@ -78,5 +78,5 @@ pnpm serve          # 静态部署 dist/，/api 代理到 API_TARGET（默认 80
 ```
 
 静态部署时 `serve.mjs` 把 `/api/*` 反向代理到 `API_TARGET`（默认 `http://127.0.0.1:8080`），
-也可用 `VITE_API_BASE` 指向独立网关。此前线上 demo 为纯静态 mock 版；
+也可用 `VITE_API_BASE` 指向独立网关。线上 demo 已重新发布为前后端接通版（真实 REST 数据）；
 接后端后需保证后端进程常驻，否则 API 返回 502。分享链接含 `sharecode` 访问凭据，不写入仓库文档。
