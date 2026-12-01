@@ -5,7 +5,7 @@ import { IconDelete, IconUpload } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { Permission } from '@/components/Permission';
-import { queryApi } from '@/api/client';
+import { queryApi, mutateApi, type ApiError } from '@/api/client';
 import type { FileResource } from '@/types/ontology';
 
 function formatSize(n: number): string {
@@ -19,7 +19,8 @@ export default function FileManage() {
   const [keyword, setKeyword] = useState('');
   const [rejected, setRejected] = useState<string | null>(null);
 
-  useEffect(() => { void queryApi.files().then(setFiles); }, []);
+  const reload = () => { void queryApi.files().then(setFiles); };
+  useEffect(reload, []);
 
   const filtered = useMemo(() => files.filter((f) => !keyword || f.fileName.includes(keyword) || f.bizModule.includes(keyword)), [files, keyword]);
 
@@ -49,7 +50,15 @@ export default function FileManage() {
           <Popconfirm
             title="确认删除文件？"
             content="A12：这是逻辑删除，二进制流由 infrastructure 异步物理清理，不做「已彻底清除」的即时反馈。"
-            onOk={() => { setFiles((p) => p.filter((x) => x.fileId !== r.fileId)); Message.info('已逻辑删除（A12：异步物理清理）'); }}
+            onOk={() => {
+              void mutateApi.deleteFile(r.fileId).then(() => {
+                Message.success('已逻辑删除；FileDeleted 事件已由领域层产生并按 A8 留痕（A12 异步物理清理由生产适配器承担）');
+                reload();
+              }).catch((e: unknown) => {
+                const err = e as ApiError;
+                Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '删除失败'}`);
+              });
+            }}
           >
             <Button size="mini" type="text" status="danger" icon={<IconDelete />}>删除</Button>
           </Popconfirm>

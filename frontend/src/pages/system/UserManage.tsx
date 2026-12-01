@@ -8,7 +8,7 @@ import { SearchForm } from '@/components/SearchForm';
 import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
-import { queryApi } from '@/api/client';
+import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
 import { DICT_MEMBER_STATUS, PLATFORM_TENANT_ID } from '@/types/ontology';
 import type { User, UserIdentity, Organization } from '@/types/ontology';
 
@@ -19,13 +19,20 @@ export default function UserManage() {
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<User | null>(null);
   const [detail, setDetail] = useState<User | null>(null);
   const [form] = Form.useForm();
 
-  useEffect(() => {
+  const reload = () => {
     void Promise.all([queryApi.users(), queryApi.identities(), queryApi.organizations()])
       .then(([u, i, o]) => { setData(u); setIdentities(i); setOrgs(o); });
-  }, []);
+  };
+  useEffect(reload, []);
+
+  const showError = (e: unknown) => {
+    const err = e as ApiError;
+    Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '操作失败'}`);
+  };
 
   const filtered = useMemo(() => data.filter((u) =>
     (!keyword || u.username.includes(keyword) || u.nickname.includes(keyword) || u.userId.includes(keyword))
@@ -59,12 +66,26 @@ export default function UserManage() {
         <Space>
           <Button size="mini" type="text" icon={<IconEdit />} onClick={() => setDetail(r)}>详情</Button>
           <Permission permKey="system:user:update">
-            <Button size="mini" type="text" onClick={() => Message.info('编辑能力由 A11 状态机与 A22 幂等约束，接入后端后启用')}>编辑</Button>
+            <Button size="mini" type="text" onClick={() => { setEditTarget(r); form.setFieldsValue({ nickname: r.nickname }); setModalOpen(true); }}>编辑</Button>
           </Permission>
           <Permission permKey="system:user:disable">
-            <Popconfirm title="确认停用该成员？" onOk={() => { Message.info('A11：ACTIVE ↔ DISABLED；重复停用按 A22 幂等，不产生领域事件'); }}>
-              <Button size="mini" type="text" status="danger" icon={<IconStop />} disabled={r.status === 'DISABLED'}>停用</Button>
-            </Popconfirm>
+            {r.status === 'DISABLED' ? (
+              <Popconfirm title="确认启用该成员？（A11：DISABLED→ACTIVE）" onOk={() => {
+                void mutateApi.enableUser(r.userId).then((u) => {
+                  Message.success(`已启用：${u.nickname}（A11 领域状态机）`); reload();
+                }).catch(showError);
+              }}>
+                <Button size="mini" type="text" icon={<IconRefresh />}>启用</Button>
+              </Popconfirm>
+            ) : (
+              <Popconfirm title="确认停用该成员？（A11，重复停用按 A22 幂等）" onOk={() => {
+                void mutateApi.disableUser(r.userId).then((u) => {
+                  Message.success(`已停用：${u.nickname}（A11 领域状态机）`); reload();
+                }).catch(showError);
+              }}>
+                <Button size="mini" type="text" status="danger" icon={<IconStop />}>停用</Button>
+              </Popconfirm>
+            )}
           </Permission>
         </Space>
       ),
@@ -78,7 +99,7 @@ export default function UserManage() {
       axiomNote="A1：隔离边界是 User 而非 identityId；A13：username 租户内唯一、email/mobile 全局唯一；A11：ACTIVE↔DISABLED、ACTIVE→LOCKED→ACTIVE；passwordHash 永不出现在前端。"
       extra={
         <Permission permKey="system:user:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => setModalOpen(true)}>新增用户</Button>
+          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增成员涉及身份注册 Saga，属 C19 生产适配器范围，本版未开放命令接口')}>新增用户</Button>
         </Permission>
       }
     >
@@ -97,29 +118,27 @@ export default function UserManage() {
       />
 
       <Modal
-        title="新增成员（本体 User）" visible={modalOpen} onCancel={() => setModalOpen(false)}
-        onOk={() => { Message.info('演示版：提交将调用 Step 4 的 auth 接口'); setModalOpen(false); }}
+        title={`编辑成员昵称 · ${editTarget?.username ?? ''}`} visible={modalOpen}
+        onCancel={() => setModalOpen(false)} onOk={() => {
+          void form.validate().then((values) => {
+            if (!editTarget) return;
+            return mutateApi.editUserNickname(editTarget.userId, values.nickname as string)
+              .then((u) => {
+                Message.success(isNoop(u as unknown as Record<string, unknown>)
+                  ? 'A22：同值无操作，未产生领域事件' : `已保存：${u.nickname}`);
+                setModalOpen(false); reload();
+              }).catch(showError);
+          });
+        }}
       >
         <Form form={form} layout="vertical">
-          <Form.Item field="tenantId" label="tenantId" rules={[{ required: true }]}>
-            <Input placeholder="真实租户ID，或 PLATFORM 哨兵（A1）" />
-          </Form.Item>
-          <Form.Item field="orgId" label="orgId" rules={[{ required: true }]}>
-            <Input placeholder="组织 ID" />
-          </Form.Item>
-          <Form.Item field="username" label="username（租户内唯一）" rules={[{ required: true }]}>
-            <Input placeholder="登录用户名" />
-          </Form.Item>
-          <Form.Item field="nickname" label="nickname">
-            <Input placeholder="昵称" />
-          </Form.Item>
-          <Form.Item field="identityId" label="identityId（自然人）" rules={[{ required: true }]}>
-            <Input placeholder="关联 UserIdentity.identityId" />
+          <Form.Item field="nickname" label="nickname（本体 User.nickname）" rules={[{ required: true }]}>
+            <Input placeholder="昵称；同值提交按 A22 幂等无操作" />
           </Form.Item>
         </Form>
-        <Space style={{ marginTop: 8 }}>
-          <Button size="mini" icon={<IconRefresh />} onClick={() => Message.info('A13：注册前需全局查重（DB 唯一索引兜底）')}>唯一性校验</Button>
-        </Space>
+        <div style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
+          A11 状态机与 A22 幂等由后端 domain 聚合执行；提交在服务端校验并按 A8 留痕。
+        </div>
       </Modal>
 
       <Drawer title="成员详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={480}>

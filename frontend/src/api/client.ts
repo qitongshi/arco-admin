@@ -133,3 +133,42 @@ export const queryApi = {
   loginLogs(): Promise<LoginLog[]> { return request<LoginLog[]>('/login-logs'); },
   systemConfigs(): Promise<SystemConfig[]> { return request<SystemConfig[]>('/configs'); },
 };
+
+// ---------------------------------------------------------------------------
+// 命令侧（写操作）：A11 状态机 / A22 幂等 / A21 幂等均由后端 domain 层执行
+// ---------------------------------------------------------------------------
+
+/** 判断是否为 A22 幂等无操作（后端对同值写入返回 200 + resultStatus=NOOP 留痕） */
+export function isNoop(result: Record<string, unknown>): boolean {
+  return result?.resultStatus === 'NOOP';
+}
+
+export const mutateApi = {
+  editUserNickname(userId: string, nickname: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/nickname?nickname=${encodeURIComponent(nickname)}`,
+      { method: 'PUT' });
+  },
+  disableUser(userId: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/disable`, { method: 'POST' });
+  },
+  enableUser(userId: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/enable`, { method: 'POST' });
+  },
+  changeConfigValue(configId: string, value: string): Promise<SystemConfig> {
+    return request<SystemConfig>(`/configs/${encodeURIComponent(configId)}?value=${encodeURIComponent(value)}`,
+      { method: 'PUT' });
+  },
+  extendTenant(tenantId: string, expireAt: string): Promise<Tenant> {
+    return request<Tenant>(`/tenants/${encodeURIComponent(tenantId)}/extend?expireAt=${encodeURIComponent(expireAt)}`,
+      { method: 'POST' });
+  },
+  disableTenant(tenantId: string): Promise<Tenant> {
+    return request<Tenant>(`/tenants/${encodeURIComponent(tenantId)}/disable`, { method: 'POST' });
+  },
+  deleteFile(fileId: string): Promise<FileResource> {
+    return request<FileResource>(`/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+  },
+  disableOrganization(orgId: string): Promise<Organization> {
+    return request<Organization>(`/organizations/${encodeURIComponent(orgId)}/disable`, { method: 'POST' });
+  },
+};

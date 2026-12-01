@@ -6,7 +6,7 @@ import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
-import { queryApi } from '@/api/client';
+import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
 import { PLATFORM_TENANT_ID } from '@/types/ontology';
 import type { Tenant, Package } from '@/types/ontology';
 
@@ -18,12 +18,20 @@ export default function TenantManage() {
   const [showPlatform, setShowPlatform] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [detail, setDetail] = useState<Tenant | null>(null);
+  const [extendTarget, setExtendTarget] = useState<Tenant | null>(null);
+  const [extendDate, setExtendDate] = useState('');
   const [form] = Form.useForm();
 
-  useEffect(() => {
+  const reload = () => {
     void Promise.all([queryApi.tenants(), queryApi.packages()])
       .then(([t, p]) => { setTenants(t); setPackages(p); });
-  }, []);
+  };
+  useEffect(reload, []);
+
+  const showError = (e: unknown) => {
+    const err = e as ApiError;
+    Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '操作失败'}`);
+  };
 
   // A15：租户列表默认过滤 PLATFORM 哨兵域
   const list = useMemo(() => showPlatform ? tenants : tenants.filter((t) => t.tenantId !== PLATFORM_TENANT_ID), [tenants, showPlatform]);
@@ -47,9 +55,13 @@ export default function TenantManage() {
       ) : (
         <Space>
           <Button size="mini" type="text" onClick={() => setDetail(r)}>详情</Button>
-          <Button size="mini" type="text" onClick={() => Message.info('A21：续期到相同 expireAt 为无操作（A22 幂等）')}>续期</Button>
+          <Button size="mini" type="text" onClick={() => { setExtendTarget(r); setExtendDate(r.expireAt ? r.expireAt.slice(0, 10) : ''); }}>续期</Button>
           <Permission permKey="system:tenant:create">
-            <Popconfirm title="确认停用该租户？" onOk={() => { Message.info('TenantDisabled 事件；A21 状态变化必须被观测到'); }}>
+            <Popconfirm title="确认停用该租户？（A21；平台哨兵域豁免）" onOk={() => {
+              void mutateApi.disableTenant(r.tenantId).then(() => {
+                Message.success('已停用；TenantDisabled 事件已由领域层产生并按 A8 留痕'); reload();
+              }).catch(showError);
+            }}>
               <Button size="mini" type="text" status="danger" icon={<IconStop />} disabled={r.status === 'DISABLED'}>停用</Button>
             </Popconfirm>
           </Permission>
@@ -90,6 +102,31 @@ export default function TenantManage() {
         <p style={{ color: 'var(--color-text-3)', fontSize: 12, marginTop: 12 }}>
           A21：4 步全部完成前不得启用；任何一步失败产生 TenantInitFailed，禁止绕过 Saga 直接改状态（409）。
         </p>
+      </Modal>
+
+      <Modal
+        title={`租户续期 · ${extendTarget?.tenantName ?? ''}`} visible={!!extendTarget}
+        onCancel={() => setExtendTarget(null)} onOk={() => {
+          if (!extendTarget || !extendDate) { Message.warning('请选择新的到期日期'); return; }
+          const expireAt = `${extendDate}T00:00:00Z`;
+          void mutateApi.extendTenant(extendTarget.tenantId, expireAt).then((t) => {
+            if (isNoop(t as unknown as Record<string, unknown>)) {
+              Message.info('A21：与当前到期时间相同，幂等无操作');
+            } else {
+              Message.success('续期成功；TenantExpireExtended 事件已由领域层产生（A21）');
+            }
+            setExtendTarget(null); reload();
+          }).catch(showError);
+        }}
+      >
+        <Form layout="vertical">
+          <Form.Item label={`当前到期：${extendTarget?.expireAt ?? '永不过期'}`}>
+            <Input type="date" value={extendDate} onChange={(v) => setExtendDate(v)} placeholder="选择新的到期日期（须晚于当前）" />
+          </Form.Item>
+        </Form>
+        <div style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
+          A21：新到期须晚于当前时刻且不早于原到期时间；相同为幂等无操作。校验在后端领域层执行。
+        </div>
       </Modal>
 
       <Drawer title="租户详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={460}>

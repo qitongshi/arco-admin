@@ -7,30 +7,26 @@
  */
 package com.ontology.admin.runtime.query;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.ontology.admin.runtime.command.DemoCommandRepository;
 import org.springframework.stereotype.Repository;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
 @Repository
 public class DemoQueryRepository {
 
     private final ObjectMapper mapper;
-    private final Map<String, JsonNode> root;
+    /** 与命令仓储共享同一可变根节点：写后读立即可见（同一进程内读写一致） */
+    private final ObjectNode root;
 
-    public DemoQueryRepository(ObjectMapper mapper) throws IOException {
+    public DemoQueryRepository(ObjectMapper mapper, DemoCommandRepository commands) {
         this.mapper = mapper;
-        try (InputStream in = getClass().getResourceAsStream("/demo-data.json")) {
-            if (in == null) throw new IOException("demo-data.json not found in classpath");
-            this.root = mapper.readValue(in, new TypeReference<>() {});
-        }
+        this.root = commands.sharedRoot();
     }
 
     private <T> List<T> list(String key, Class<T> type) {
@@ -113,7 +109,17 @@ public class DemoQueryRepository {
     public List<OntologyDtos.Menu> menus() { return list("menus", OntologyDtos.Menu.class); }
     public List<OntologyDtos.Tenant> tenants() { return list("tenants", OntologyDtos.Tenant.class); }
     public List<OntologyDtos.Package> packages() { return list("packages", OntologyDtos.Package.class); }
-    public List<OntologyDtos.FileResource> files() { return list("files", OntologyDtos.FileResource.class); }
+    /** A12：逻辑删除的文件不再对列表可见（_deleted 由命令侧写入） */
+    public List<OntologyDtos.FileResource> files() {
+        JsonNode node = root.get("files");
+        if (node == null || !node.isArray()) return List.of();
+        java.util.List<OntologyDtos.FileResource> out = new java.util.ArrayList<>();
+        for (JsonNode n : node) {
+            if (n.path("_deleted").asBoolean(false)) continue;
+            out.add(mapper.convertValue(n, OntologyDtos.FileResource.class));
+        }
+        return out;
+    }
     public List<OntologyDtos.LoginLog> loginLogs() { return list("loginLogs", OntologyDtos.LoginLog.class); }
     public List<OntologyDtos.SystemConfig> systemConfigs() { return list("systemConfigs", OntologyDtos.SystemConfig.class); }
 }

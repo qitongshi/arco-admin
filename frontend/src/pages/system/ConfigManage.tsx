@@ -4,7 +4,7 @@ import { Table, Space, Tag, Button, Input, InputNumber, Switch, Modal, Form, Mes
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { Permission } from '@/components/Permission';
-import { queryApi } from '@/api/client';
+import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
 import type { SystemConfig, ValueType } from '@/types/ontology';
 
 interface Editing {
@@ -17,19 +17,25 @@ export default function ConfigManage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [keyword, setKeyword] = useState('');
 
-  useEffect(() => { void queryApi.systemConfigs().then(setConfigs); }, []);
+  const reload = () => { void queryApi.systemConfigs().then(setConfigs); };
+  useEffect(reload, []);
   const filtered = useMemo(() => configs.filter((c) => !keyword || c.configKey.includes(keyword) || c.description.includes(keyword)), [configs, keyword]);
 
   const save = () => {
     if (!editing) return;
-    setConfigs((prev) => prev.map((c) => c.configId === editing.config.configId ? { ...c, configValue: editing.value } : c));
-    // A22：值未变即幂等，不发事件、不递增 version
-    if (editing.value === editing.config.configValue) {
-      Message.info('A22：目标值与当前相同，幂等无操作，不产生 ConfigChanged 事件');
-    } else {
-      Message.success('已保存；ConfigChanged.tenantId 取自 CallContext.requesterTenantId()（C08）');
-    }
-    setEditing(null);
+    void mutateApi.changeConfigValue(editing.config.configId, editing.value)
+      .then((saved) => {
+        if (isNoop(saved as unknown as Record<string, unknown>)) {
+          Message.info('A22：目标值与当前相同，幂等无操作，不产生 ConfigChanged 事件');
+        } else {
+          Message.success('已保存；A10 类型匹配 / A15 域隔离已由后端领域层校验');
+        }
+        setEditing(null); reload();
+      })
+      .catch((e: unknown) => {
+        const err = e as ApiError;
+        Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '保存失败'}`);
+      });
   };
 
   const renderValueControl = (e: Editing) => {

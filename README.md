@@ -37,7 +37,7 @@
 - `config-service` — 系统配置
 - `file-service` — 文件资源
 - `audit-service` — 审计上下文
-- `runtime-service` — Spring Boot 3 运行时适配：C14 只读查询投影 + `/api/v1/*` REST 接口（demo 数据源）
+- `runtime-service` — Spring Boot 3 运行时适配：C14 只读查询投影 + 命令侧写接口 + `/api/v1/*` REST（demo 数据源，读写贯通）
 
 ## 当前状态
 
@@ -45,12 +45,12 @@
 - **Step 1 本体 / Step 2 限界上下文 / Step 3 领域层**：完成
 - **Step 4 前置 C 组**：19 项裁决全闭环（C01~C10 决策 + C11~C19 实现清单）
 - **Step 5 前端界面**：完成，且已接真实后端（fetch → `runtime-service`，页面与本体映射类型层零改动）
-- **Step 4 主体实现**：`runtime-service` demo 适配器就绪（C14 只读查询 + C18 interfaces 装配子集）；**C11~C19 生产适配器待推进**（MyBatis-Plus / Redis / Feign / RocketMQ Outbox / Nacos / Sentinel / Seata / Gateway）
+- **Step 4 主体实现**：`runtime-service` demo 适配器就绪（C14 只读查询 + 命令侧写接口 + C18 interfaces 装配子集）；用户/配置/租户/文件/组织的写操作已接 domain 聚合真实规则（A11/A22/A21/A10/A15/A12/A7）并 A8 留痕；**C11~C19 生产适配器待推进**（MyBatis-Plus / Redis / Feign / RocketMQ Outbox / Nacos / Sentinel / Seata / Gateway）
 - 领域层为零框架、零跨上下文 import 的纯 Java 实现，九套冒烟测试共 1235 项断言全通过
 
 > 本体零改动：不升 V2.9、不新增公理与字段。前端数据访问统一收敛到 `frontend/src/api/client.ts`；
 > 接通后该层改为 fetch 调用 `/api/v1/*`，后端由 `runtime-service` 提供，页面与类型层无需改动。
-> 当前后端为 **demo 适配器**（JSON 数据源、只读查询），不是生产运行时。
+> 当前后端为 **demo 适配器**（内存可变数据源、读写贯通），不是生产运行时；写操作重启后回到初始快照。
 
 ## 关键文档入口
 
@@ -60,6 +60,7 @@
 - [Step 4 前置 C 组待办台账](doc/03-审计与台账/09-Step4前置-C组待办台账.md)
 - [Step 5 前端界面首版交付说明](doc/04-交付说明/README-Step5-前端界面首版交付说明.md)
 - [Step 4 前后端接通交付说明](doc/04-交付说明/README-Step4-前后端接通交付说明.md)
+- [Step 4 命令侧写接口交付说明](doc/04-交付说明/README-Step4-命令侧写接口交付说明.md)
 
 ## 构建与运行
 

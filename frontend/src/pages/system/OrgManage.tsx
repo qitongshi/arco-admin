@@ -6,13 +6,14 @@ import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
-import { queryApi } from '@/api/client';
+import { queryApi, mutateApi, type ApiError } from '@/api/client';
 import { PLATFORM_ORG_ID } from '@/types/ontology';
 import type { Organization } from '@/types/ontology';
 
 export default function OrgManage() {
   const [orgs, setOrgs] = useState<Organization[]>([]);
-  useEffect(() => { void queryApi.organizations().then(setOrgs); }, []);
+  const reload = () => { void queryApi.organizations().then(setOrgs); };
+  useEffect(reload, []);
 
   const sorted = useMemo(() => [...orgs].sort((a, b) => a.orgPath.localeCompare(b.orgPath)), [orgs]);
   const nameOf = (id?: string) => id ? (orgs.find((o) => o.orgId === id)?.orgName ?? id) : '—（根节点）';
@@ -57,7 +58,15 @@ export default function OrgManage() {
             <Popconfirm
               title="确认停用该组织？"
               content="A7：停用为单向终态，不提供启用与状态回流；存在下级或成员时禁止物理删除。"
-              onOk={() => { Message.info('OrgTreeChanged → 前端树灰显（第 9 组事件）'); }}
+              onOk={() => {
+                void mutateApi.disableOrganization(r.orgId).then(() => {
+                  Message.success('已停用（A7 单向终态）；OrgTreeChanged 事件已由领域层产生并按 A8 留痕');
+                  reload();
+                }).catch((e: unknown) => {
+                  const err = e as ApiError;
+                  Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '停用失败'}`);
+                });
+              }}
             >
               <Button size="mini" type="text" status="danger" icon={<IconStop />}
                 disabled={r.status === 'DISABLED' || r.orgId === PLATFORM_ORG_ID}>停用</Button>
