@@ -1,0 +1,11 @@
+server:
+  port: 8080
+  address: 0.0.0.0
+spring:
+  application:
+    name: ontology-admin-runtime
+  jackson:
+    # 本体中可选属性（如 Menu.parentId / permKey）在演示数据里缺省，
+    # 序列化时省略 null，与前端 TS interface 的 optional 字段语义一致
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd HH:mm:ss

@@ -9,7 +9,7 @@
 import { create } from 'zustand';
 import { sessionApi } from '@/api/client';
 import type { SessionView } from '@/types/ontology';
-import type { AdminDuty } from '@/mock/database';
+import type { AdminDuty } from '@/types/ontology';
 
 interface SessionState {
   session: SessionView | null;

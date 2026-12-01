@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const port = Number(process.env.PORT || 3000);
+/** 后端 runtime-service 地址；静态部署时用环境变量覆盖为网关地址 */
+const API_TARGET = process.env.API_TARGET || 'http://127.0.0.1:8080';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -36,6 +38,31 @@ const server = http.createServer((req, res) => {
   } catch {
     res.writeHead(400);
     res.end('Bad Request');
+    return;
+  }
+
+  // API 反向代理：/api/v1/* 原样转发到后端，路径与 frontend/src/api/client.ts 的 API_BASE 一致
+  if (urlPath.startsWith('/api/')) {
+    let target;
+    try {
+      target = new URL(req.url || '/', API_TARGET);
+    } catch {
+      res.writeHead(400);
+      res.end('Bad Gateway URL');
+      return;
+    }
+    const proxyReq = http.request(target, {
+      method: req.method,
+      headers: { ...req.headers, host: target.host },
+    }, (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    });
+    proxyReq.on('error', () => {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ status: 502, axiom: 'A0', message: '后端 runtime-service 不可用' }));
+    });
+    req.pipe(proxyReq);
     return;
   }
 

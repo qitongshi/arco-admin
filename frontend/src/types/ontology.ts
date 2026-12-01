@@ -21,6 +21,9 @@ export const PLATFORM_TENANT_ID = 'PLATFORM' as const;
 /** 平台域组织哨兵（A4-2） */
 export const PLATFORM_ORG_ID = 'PLATFORM_ORG' as const;
 
+/** 三员履职身份（A4-1 / A16）：会话投影 activeDuty 的值域 */
+export type AdminDuty = 'SYS_ADMIN' | 'SEC_ADMIN' | 'AUDIT_ADMIN';
+
 /** 系统状态字典 code（A18：两个不同 dictType，不得混淆，恒 builtIn=true） */
 export const DICT_MEMBER_STATUS = 'sys_member_status' as const;
 export const DICT_IDENTITY_STATUS = 'sys_identity_status' as const;

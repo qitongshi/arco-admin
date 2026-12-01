@@ -21,8 +21,10 @@
     <module>config-service</module>
     <module>file-service</module>
     <module>audit-service</module>
+    <module>runtime-service</module>
     <!-- Step 3 八个上下文 domain 已全部交付（D 组闭环） -->
-    <!-- Step 4 追加：gateway 与各服务的 Spring Cloud Alibaba 运行时模块 -->
+    <!-- Step 4：runtime-service 为 C14 只读查询投影 + C18 interfaces 装配（demo 适配器）；
+         gateway / Nacos / Sentinel / Seata / MyBatis-Plus / MQ 生产适配器按 C19 后续追加 -->
   </modules>
 
   <properties>

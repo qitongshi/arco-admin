@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.ontology.admin</groupId>
+    <artifactId>admin-platform</artifactId>
+    <version>2.8.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>runtime-service</artifactId>
+  <name>Ontology Admin Runtime Adapter</name>
+  <description>Step 4 interfaces 运行时适配：按 C14 暴露只读查询投影，domain 层零改动</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+
+    <!-- 汇编八个上下文 domain，证明分层可装配；查询投影按 C14 与 domain 解耦 -->
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>common-domain</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>auth-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>permission-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>tenant-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>org-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>dict-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>config-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>file-service</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>com.ontology.admin</groupId><artifactId>audit-service</artifactId><version>${project.version}</version></dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Spring MVC 依赖参数名解析 @RequestParam / @PathVariable -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration><parameters>true</parameters></configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring-boot.version}</version>
+        <executions>
+          <execution>
+            <goals><goal>repackage</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

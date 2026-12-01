@@ -20,8 +20,8 @@
 
 | 路径 | 说明 |
 |---|---|
-| [`backend/`](backend/) | 后端代码：9 个 Maven 模块（公共基座 + 8 个限界上下文服务） |
-| [`frontend/`](frontend/) | 前端界面首版：Vite + React 18 + TS + Arco Design（Step 5，数据层为可替换 mock 适配层） |
+| [`backend/`](backend/) | 后端代码：10 个 Maven 模块（公共基座 + 8 个限界上下文服务 + 运行时适配） |
+| [`frontend/`](frontend/) | 前端界面：Vite + React 18 + TS + Arco Design，已接真实后端 |
 | [`doc/`](doc/README.md) | 全部过程文档归档索引（本体、建模、变更单、审计台账、交付说明） |
 
 ## 后端模块
@@ -37,18 +37,20 @@
 - `config-service` — 系统配置
 - `file-service` — 文件资源
 - `audit-service` — 审计上下文
+- `runtime-service` — Spring Boot 3 运行时适配：C14 只读查询投影 + `/api/v1/*` REST 接口（demo 数据源）
 
 ## 当前状态
 
 - **本体**：V2.8，公理 A1~A23 连续、A24 空缺
 - **Step 1 本体 / Step 2 限界上下文 / Step 3 领域层**：完成
 - **Step 4 前置 C 组**：19 项裁决全闭环（C01~C10 决策 + C11~C19 实现清单）
-- **Step 5 前端界面**：首版完成（`frontend/`，Arco Design；数据层为可替换 mock 适配层，待接 Step 4 真实接口）
-- **Step 4 主体实现**：待推进（interfaces / OpenAPI / DTO 尚未产出）
+- **Step 5 前端界面**：完成，且已接真实后端（fetch → `runtime-service`，页面与本体映射类型层零改动）
+- **Step 4 主体实现**：`runtime-service` demo 适配器就绪（C14 只读查询 + C18 interfaces 装配子集）；**C11~C19 生产适配器待推进**（MyBatis-Plus / Redis / Feign / RocketMQ Outbox / Nacos / Sentinel / Seata / Gateway）
 - 领域层为零框架、零跨上下文 import 的纯 Java 实现，九套冒烟测试共 1235 项断言全通过
 
-> Step 5 首版严格保持**本体零改动**：不升 V2.9、不新增公理与字段；后端尚无 HTTP 接口，
-> 故前端数据访问统一收敛到 `frontend/src/api/client.ts`，接入真实后端时只替换该层。
+> 本体零改动：不升 V2.9、不新增公理与字段。前端数据访问统一收敛到 `frontend/src/api/client.ts`；
+> 接通后该层改为 fetch 调用 `/api/v1/*`，后端由 `runtime-service` 提供，页面与类型层无需改动。
+> 当前后端为 **demo 适配器**（JSON 数据源、只读查询），不是生产运行时。
 
 ## 关键文档入口
 
@@ -57,22 +59,24 @@
 - [DDD 建模：聚合图与领域事件清单](doc/01-本体与建模/02-DDD建模-聚合图与领域事件清单.md)
 - [Step 4 前置 C 组待办台账](doc/03-审计与台账/09-Step4前置-C组待办台账.md)
 - [Step 5 前端界面首版交付说明](doc/04-交付说明/README-Step5-前端界面首版交付说明.md)
+- [Step 4 前后端接通交付说明](doc/04-交付说明/README-Step4-前后端接通交付说明.md)
 
-## 构建
+## 构建与运行
 
 ```bash
-# 后端：领域层编译
+# 后端：编译全部模块并生成 runtime-service fat jar
 cd backend
-mvn -q -DskipTests compile
+mvn -q -DskipTests install
+java -jar runtime-service/target/runtime-service-2.8.0-SNAPSHOT.jar   # http://localhost:8080
 
-# 前端：Step 5 首版
+# 前端：开发模式（Vite proxy /api -> 8080）
 cd frontend
 pnpm install
 pnpm dev            # http://localhost:3000
 pnpm build          # tsc --noEmit + vite build
-pnpm serve          # 静态部署 dist/，监听 $PORT（默认 3000），自带 SPA 深链接回退
+pnpm serve          # 静态部署 dist/，/api 代理到 API_TARGET（默认 8080）
 ```
 
-前端为**纯静态 demo**（数据来自 `src/api/client.ts` 的 mock 适配层，不依赖后端、不依赖数据库），
-因此可直接发布到任意静态托管；`serve.mjs` 用于把 `BrowserRouter` 的深链接请求回退到 `index.html`。
-当前线上 demo 通过平台发布通道生成分享链接，链接含 `sharecode` 访问凭据，**不写入仓库文档**。
+静态部署时 `serve.mjs` 把 `/api/*` 反向代理到 `API_TARGET`（默认 `http://127.0.0.1:8080`），
+也可用 `VITE_API_BASE` 指向独立网关。此前线上 demo 为纯静态 mock 版；
+接后端后需保证后端进程常驻，否则 API 返回 502。分享链接含 `sharecode` 访问凭据，不写入仓库文档。

@@ -1,30 +1,27 @@
 /**
- * 前端数据访问层（可替换适配器）
+ * 前端数据访问层 —— 真实 HTTP 适配器（Step 4 接通版）
  *
- * 【Step 5 边界】后端 interfaces / OpenAPI 尚未产出（Step 4 交付物），
- * 因此这里以 Promise 包装本地演示数据，**不定义任何 HTTP 路径、不伪造 API 契约**。
- * 接入真实后端时：把下列函数体替换为 fetch/axios 调用即可，
- * 上层页面与 src/types/ontology.ts 均无需改动（字段名已与本体同源）。
+ * 【契约来源】backend/runtime-service 的 C14 只读查询投影，接口路径 /api/v1/*。
+ * 【字段来源】本体 V2.8 §3：src/types/ontology.ts 与后端 OntologyDtos 同源，页面零改动。
+ * 【错误口径】复用 common-domain/DomainErrorMapping（C10）：
+ *   401 = A2/A14；403 = A1/A15/A16/A17；409 = A11/A13/A20/A21；其余 400。
  *
- * C10 统一异常映射（backend/common-domain/DomainErrorMapping）：
- *   401 = A2 凭证 / A14 会话失效；403 = A1/A15/A16/A17 越权；
- *   409 = A11/A13/A20/A21 冲突；400 = 其余（含 A18/A19/A22/A23）。
+ * 本地开发由 Vite proxy 把 /api 转到 127.0.0.1:8080；
+ * 静态部署可用 VITE_API_BASE 指向网关地址，无需重新编译页面。
  */
-import {
-  dictionaryTypes, dictionaryItems, permissions, menus, tenants, packages,
-  identities, organizations, users, roles, files, operationLogs, loginLogs,
-  systemConfigs, demoSessions,
-} from '@/mock/database';
-import type { AdminDuty } from '@/mock/database';
 import type {
   DictionaryType, DictionaryItem, Permission, Menu, Tenant, Package,
   UserIdentity, Organization, User, Role, FileResource, OperationLog,
-  LoginLog, SystemConfig, SessionView,
+  LoginLog, SystemConfig, SessionView, AdminDuty,
 } from '@/types/ontology';
 
-const delay = (ms = 120) => new Promise<void>((r) => setTimeout(r, ms));
+const API_BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
 
-/** C10 映射：领域公理 → HTTP 状态码，前端统一错误处理入口 */
+/** 当前履职身份：随服务端会话投影同步，供 A17 服务端鉴权头使用 */
+let currentDuty: AdminDuty = 'SYS_ADMIN';
+export function setApiDuty(duty: AdminDuty): void { currentDuty = duty; }
+
+/** C10 映射：领域公理 → HTTP 状态码 */
 export const HTTP_BY_AXIOM = {
   401: ['A2', 'A14'],
   403: ['A1', 'A15', 'A16', 'A17'],
@@ -48,30 +45,54 @@ export function explainError(status: number): string {
   }
 }
 
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      'X-Active-Duty': currentDuty,
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (!res.ok) {
+    let axiom = '';
+    let message = '';
+    try {
+      const body = await res.json() as Partial<ApiError>;
+      axiom = body.axiom ?? '';
+      message = body.message ?? '';
+    } catch {
+      // 网关非 JSON 错误体时退到状态码解释
+    }
+    const err: ApiError = {
+      status: res.status,
+      axiom,
+      message: message || explainError(res.status),
+    };
+    throw err;
+  }
+  return res.json() as Promise<T>;
+}
+
 // ---------------------------------------------------------------------------
 // 字典上下文（A9：一切受控枚举下拉从这里拉取，禁止前端硬编码）
 // ---------------------------------------------------------------------------
 
 export const dictionaryApi = {
-  async listTypes(): Promise<DictionaryType[]> {
-    await delay(); return [...dictionaryTypes];
+  listTypes(): Promise<DictionaryType[]> {
+    return request<DictionaryType[]>('/dict/types');
   },
-  /** 按 dictTypeCode 拉取字典项；仅返回 ENABLED 项（A19：停用值不对外可见） */
-  async listItemsByCode(dictTypeCode: string): Promise<DictionaryItem[]> {
-    await delay();
-    const t = dictionaryTypes.find((x) => x.dictTypeCode === dictTypeCode);
-    if (!t) return [];
-    return dictionaryItems.filter(
-      (i) => i.dictTypeId === t.dictTypeId && i.status === 'ENABLED',
-    ).sort((a, b) => a.sortOrder - b.sortOrder);
+  /** 仅返回 ENABLED 项：A19 停用值不对外可见 */
+  listItemsByCode(dictTypeCode: string): Promise<DictionaryItem[]> {
+    return request<DictionaryItem[]>(`/dict/items?code=${encodeURIComponent(dictTypeCode)}`);
   },
-  async listAllItems(): Promise<DictionaryItem[]> {
-    await delay(); return [...dictionaryItems];
+  listAllItems(): Promise<DictionaryItem[]> {
+    return request<DictionaryItem[]>('/dict/items/all');
   },
-  async listItemsByTypeId(dictTypeId: string): Promise<DictionaryItem[]> {
-    await delay();
-    return dictionaryItems.filter((i) => i.dictTypeId === dictTypeId)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+  listItemsByTypeId(dictTypeId: string): Promise<DictionaryItem[]> {
+    return request<DictionaryItem[]>(`/dict/items/by-type?typeId=${encodeURIComponent(dictTypeId)}`);
   },
 };
 
@@ -80,30 +101,35 @@ export const dictionaryApi = {
 // ---------------------------------------------------------------------------
 
 export const sessionApi = {
-  async current(duty: AdminDuty): Promise<SessionView> {
-    await delay(); return { ...demoSessions[duty] };
+  current(duty: AdminDuty): Promise<SessionView> {
+    setApiDuty(duty);
+    return request<SessionView>(`/session/current?duty=${encodeURIComponent(duty)}`);
   },
+  /** A16：切换履职身份须换发会话，permVersion 由服务端递增 */
   async switchDuty(duty: AdminDuty): Promise<SessionView> {
-    // A16：切换履职身份须换发会话，旧 token 立即失效
-    await delay(260); return { ...demoSessions[duty], permVersion: demoSessions[duty].permVersion + 1 };
+    const s = await request<SessionView>(`/session/switch?duty=${encodeURIComponent(duty)}`,
+      { method: 'POST' });
+    setApiDuty(duty);
+    return s;
   },
 };
 
 // ---------------------------------------------------------------------------
-// 各上下文列表查询（查询均带 tenantId 上下文；C09：兜底在 infrastructure）
+// 各上下文只读投影查询（C14；C09 兜底在后端查询/仓储层）
 // ---------------------------------------------------------------------------
 
 export const queryApi = {
-  async users(): Promise<User[]> { await delay(); return [...users]; },
-  async identities(): Promise<UserIdentity[]> { await delay(); return [...identities]; },
-  async organizations(): Promise<Organization[]> { await delay(); return [...organizations]; },
-  async roles(): Promise<Role[]> { await delay(); return [...roles]; },
-  async permissions(): Promise<Permission[]> { await delay(); return [...permissions]; },
-  async menus(): Promise<Menu[]> { await delay(); return [...menus]; },
-  async tenants(): Promise<Tenant[]> { await delay(); return [...tenants]; },
-  async packages(): Promise<Package[]> { await delay(); return [...packages]; },
-  async files(): Promise<FileResource[]> { await delay(); return [...files]; },
-  async operationLogs(): Promise<OperationLog[]> { await delay(); return [...operationLogs]; },
-  async loginLogs(): Promise<LoginLog[]> { await delay(); return [...loginLogs]; },
-  async systemConfigs(): Promise<SystemConfig[]> { await delay(); return [...systemConfigs]; },
+  users(): Promise<User[]> { return request<User[]>('/users'); },
+  identities(): Promise<UserIdentity[]> { return request<UserIdentity[]>('/identities'); },
+  organizations(): Promise<Organization[]> { return request<Organization[]>('/organizations'); },
+  roles(): Promise<Role[]> { return request<Role[]>('/roles'); },
+  permissions(): Promise<Permission[]> { return request<Permission[]>('/permissions'); },
+  menus(): Promise<Menu[]> { return request<Menu[]>('/menus'); },
+  tenants(): Promise<Tenant[]> { return request<Tenant[]>('/tenants'); },
+  packages(): Promise<Package[]> { return request<Package[]>('/packages'); },
+  files(): Promise<FileResource[]> { return request<FileResource[]>('/files'); },
+  /** A17：服务端按 X-Active-Duty 校验，非 AUDIT_ADMIN 返回 403 */
+  operationLogs(): Promise<OperationLog[]> { return request<OperationLog[]>('/operation-logs'); },
+  loginLogs(): Promise<LoginLog[]> { return request<LoginLog[]>('/login-logs'); },
+  systemConfigs(): Promise<SystemConfig[]> { return request<SystemConfig[]>('/configs'); },
 };
