@@ -1,11 +1,12 @@
 /** 文件管理：A23 款 1（fileSize > 0，0 字节非法）、A12 逻辑删除 + 异步物理清理 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Space, Tag, Button, Message, Popconfirm, Upload, Alert, Input } from '@arco-design/web-react';
-import { IconDelete, IconUpload } from '@arco-design/web-react/icon';
+import { Table, Tag, Button, Message, Popconfirm, Upload, Alert } from '@arco-design/web-react';
+import { IconDelete, IconUpload, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { SearchForm } from '@/components/SearchForm';
 import { Permission } from '@/components/Permission';
-import { queryApi, mutateApi, type ApiError } from '@/api/client';
+import { queryApi, mutateApi, explainError, type ApiError } from '@/api/client';
 import type { FileResource } from '@/types/ontology';
 
 function formatSize(n: number): string {
@@ -35,15 +36,15 @@ export default function FileManage() {
   };
 
   const columns: TableProps<FileResource>['columns'] = [
-    { title: 'fileId', dataIndex: 'fileId', width: 100 },
-    { title: 'fileName', dataIndex: 'fileName', width: 220 },
-    { title: 'mimeType', dataIndex: 'mimeType', width: 220, render: (v: string) => <code style={{ fontSize: 11 }}>{v}</code> },
-    { title: 'fileSize', dataIndex: 'fileSize', width: 120, render: (v: number) => <Tag color={v > 0 ? 'green' : 'red'}>{formatSize(v)}</Tag> },
-    { title: 'bizModule', dataIndex: 'bizModule', width: 110 },
-    { title: 'storageKey', dataIndex: 'storageKey', width: 230, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
-    { title: 'uploadedBy', dataIndex: 'uploadedBy', width: 110 },
+    { title: '文件编号', dataIndex: 'fileId', width: 100 },
+    { title: '文件名', dataIndex: 'fileName', width: 200 },
+    { title: '媒体类型', dataIndex: 'mimeType', width: 160, render: (v: string) => <code title={v} style={{ fontSize: 11, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</code> },
+    { title: '大小', dataIndex: 'fileSize', width: 110, render: (v: number) => <Tag color={v > 0 ? 'green' : 'red'}>{formatSize(v)}</Tag> },
+    { title: '业务模块', dataIndex: 'bizModule', width: 100 },
+    { title: '存储路径', dataIndex: 'storageKey', width: 210, render: (v: string) => <code title={v} style={{ fontSize: 12, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</code> },
+    { title: '上传人', dataIndex: 'uploadedBy', width: 100 },
     {
-      title: '操作', width: 120, fixed: 'right',
+      title: '操作', width: 110, fixed: 'right',
       render: (_: unknown, r: FileResource) => (
         <Permission permKey="system:file:delete">
           <Popconfirm
@@ -55,7 +56,7 @@ export default function FileManage() {
                 reload();
               }).catch((e: unknown) => {
                 const err = e as ApiError;
-                Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '删除失败'}`);
+                Message.error(err.message || explainError(err.status));
               });
             }}
           >
@@ -67,29 +68,28 @@ export default function FileManage() {
   ];
 
   return (
-    <PageContainer
-      title="文件管理"
-      subtitle="管理已上传文件及其元数据"
-      extra={
-        <Space>
-          <Permission permKey="system:file:upload">
-            <Upload beforeUpload={handleBeforeUpload} showUploadList={false}>
-              <Button type="primary" icon={<IconUpload />}>上传文件</Button>
-            </Upload>
-          </Permission>
-        </Space>
-      }
-    >
+    <PageContainer title="文件管理">
       {rejected && <Alert type="error" closable content={rejected} onClose={() => setRejected(null)} style={{ marginBottom: 16 }} />}
-      <Input.Search
-        placeholder="按文件名 / 业务模块检索"
-        allowClear
-        onSearch={setKeyword}
-        style={{ maxWidth: 320, marginBottom: 16 }}
+      <SearchForm
+        fields={[
+          { field: 'keyword', label: '关键字', placeholder: '文件名 / 业务模块' },
+        ]}
+        onSearch={(v) => setKeyword(v.keyword ?? '')}
+        onReset={() => setKeyword('')}
       />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Permission permKey="system:file:upload">
+          <Upload beforeUpload={handleBeforeUpload} showUploadList={false}>
+            <Button type="primary" icon={<IconUpload />}>上传文件</Button>
+          </Upload>
+        </Permission>
+        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      </div>
+
       <Table
         rowKey="fileId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8 }} scroll={{ x: 1450 }} border={{ wrapper: true, cell: true }}
+        pagination={{ pageSize: 8 }} scroll={{ x: 1090 }} border={{ wrapper: true }}
       />
     </PageContainer>
   );

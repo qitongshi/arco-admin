@@ -38,21 +38,25 @@ export default function DictManage() {
   );
 
   const typeColumns: TableProps<DictionaryType>['columns'] = [
-    { title: 'dictTypeCode', dataIndex: 'dictTypeCode', render: (v: string, r: DictionaryType) => (
-      <Space size={4}>
-        <code style={{ fontSize: 12 }}>{v}</code>
-        {FROZEN_CODES.includes(v) && <Tag size="small" color="red">系统内置</Tag>}
-        {r.builtIn && <Tag size="small" color="orange">内置</Tag>}
+    { title: '类型编码', dataIndex: 'dictTypeCode', render: (v: string, r: DictionaryType) => (
+      <Space direction="vertical" size={2}>
+        <code style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{v}</code>
+        {(FROZEN_CODES.includes(v) || r.builtIn) && (
+          <Space size={4}>
+            {FROZEN_CODES.includes(v) && <Tag size="small" color="red">系统内置</Tag>}
+            {r.builtIn && !FROZEN_CODES.includes(v) && <Tag size="small" color="orange">内置</Tag>}
+          </Space>
+        )}
       </Space>
     ) },
-    { title: 'dictTypeName', dataIndex: 'dictTypeName' },
+    { title: '类型名称', dataIndex: 'dictTypeName' },
   ];
 
   const itemColumns: TableProps<DictionaryItem>['columns'] = [
     { title: '显示名称', dataIndex: 'itemLabel', width: 160 },
     { title: '取值', dataIndex: 'itemValue', width: 180, render: (v: string) => <code>{v}</code> },
-    { title: 'sortOrder', dataIndex: 'sortOrder', width: 100 },
-    { title: 'status', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
+    { title: '排序', dataIndex: 'sortOrder', width: 100 },
+    { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
     {
       title: '操作', width: 200,
       render: (_: unknown, r: DictionaryItem) => frozen ? (
@@ -84,22 +88,19 @@ export default function DictManage() {
   ];
 
   return (
-    <PageContainer
-      title="字典管理"
-      subtitle="管理业务下拉选项及其取值"
-    >
+    <PageContainer title="字典管理">
       <Row gutter={16}>
-        <Col span={9}>
+        <Col span={10}>
           <Card title="字典类型" bordered={false}>
             <Table
               rowKey="dictTypeId" columns={typeColumns} data={types} pagination={false}
               rowClassName={(r) => r.dictTypeCode === selectedCode ? 'arco-table-tr-checked' : ''}
               onRow={(r) => ({ onClick: () => setSelectedCode(r.dictTypeCode) })}
-              border={{ wrapper: true, cell: true }}
+              border={{ wrapper: true }}
             />
           </Card>
         </Col>
-        <Col span={15}>
+        <Col span={14}>
           <Card
             title={`字典项 · ${selectedCode}`}
             bordered={false}
@@ -114,7 +115,7 @@ export default function DictManage() {
             {frozen && <AlertFrozen />}
             <Table
               rowKey="dictItemId" columns={itemColumns} data={filteredItems}
-              pagination={{ pageSize: 8 }} border={{ wrapper: true, cell: true }}
+              pagination={{ pageSize: 8 }} border={{ wrapper: true }}
             />
           </Card>
         </Col>
@@ -127,7 +128,7 @@ export default function DictManage() {
         <Form form={form} layout="vertical">
           <Form.Item field="itemLabel" label="显示名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item field="itemValue" label="取值" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item field="sortOrder" label="sortOrder"><InputNumber defaultValue={1} /></Form.Item>
+          <Form.Item field="sortOrder" label="排序"><InputNumber defaultValue={1} /></Form.Item>
         </Form>
       </Modal>
     </PageContainer>

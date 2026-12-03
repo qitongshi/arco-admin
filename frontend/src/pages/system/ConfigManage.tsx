@@ -1,16 +1,25 @@
 /** 系统配置：A10 按 valueType 渲染控件、C04 本体六属性保持不变 */
 import { useEffect, useMemo, useState } from 'react';
 import { Table, Space, Tag, Button, Input, InputNumber, Switch, Modal, Form, Message, Select } from '@arco-design/web-react';
+import { IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { SearchForm } from '@/components/SearchForm';
 import { Permission } from '@/components/Permission';
-import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
+import { queryApi, mutateApi, isNoop, explainError, type ApiError } from '@/api/client';
 import type { SystemConfig, ValueType } from '@/types/ontology';
 
 interface Editing {
   config: SystemConfig;
   value: string;
 }
+
+const valueTypeLabel: Record<ValueType, string> = {
+  STRING: '文本',
+  NUMBER: '数字',
+  BOOLEAN: '布尔',
+  JSON: 'JSON',
+};
 
 export default function ConfigManage() {
   const [configs, setConfigs] = useState<SystemConfig[]>([]);
@@ -34,7 +43,7 @@ export default function ConfigManage() {
       })
       .catch((e: unknown) => {
         const err = e as ApiError;
-        Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '保存失败'}`);
+        Message.error(err.message || explainError(err.status));
       });
   };
 
@@ -53,14 +62,14 @@ export default function ConfigManage() {
   };
 
   const columns: TableProps<SystemConfig>['columns'] = [
-    { title: 'configId', dataIndex: 'configId', width: 100 },
-    { title: 'configKey', dataIndex: 'configKey', width: 230, render: (v: string) => <code>{v}</code> },
+    { title: '配置编号', dataIndex: 'configId', width: 100 },
+    { title: '配置键', dataIndex: 'configKey', width: 230, render: (v: string) => <code>{v}</code> },
     {
-      title: 'valueType', dataIndex: 'valueType', width: 120,
-      render: (v: string) => <Tag color={v === 'JSON' ? 'purple' : 'arcoblue'}>{v}</Tag>,
+      title: '取值类型', dataIndex: 'valueType', width: 120,
+      render: (v: string) => <Tag color={v === 'JSON' ? 'purple' : 'arcoblue'}>{valueTypeLabel[v as ValueType]}</Tag>,
     },
     {
-      title: 'configValue', dataIndex: 'configValue', width: 260,
+      title: '配置值', dataIndex: 'configValue', width: 260,
       render: (v: string, r: SystemConfig) => (
         <Space size={6}>
           <code style={{ fontSize: 12, wordBreak: 'break-all' }}>{v.length > 42 ? `${v.slice(0, 42)}…` : v}</code>
@@ -68,7 +77,7 @@ export default function ConfigManage() {
         </Space>
       ),
     },
-    { title: 'description', dataIndex: 'description', width: 200 },
+    { title: '说明', dataIndex: 'description', width: 200 },
     {
       title: '操作', width: 100, fixed: 'right',
       render: (_: unknown, r: SystemConfig) => (
@@ -80,22 +89,31 @@ export default function ConfigManage() {
   ];
 
   return (
-    <PageContainer
-      title="系统配置"
-      subtitle="管理系统的全局基础配置"
-      extra={<Input.Search placeholder="按 configKey / 描述检索" allowClear onSearch={setKeyword} style={{ width: 280 }} />}
-    >
+    <PageContainer title="系统配置">
+      <SearchForm
+        fields={[
+          { field: 'keyword', label: '关键字', placeholder: '配置键 / 说明' },
+        ]}
+        onSearch={(v) => setKeyword(v.keyword ?? '')}
+        onReset={() => setKeyword('')}
+      />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div />
+        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      </div>
+
       <Table rowKey="configId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8 }} scroll={{ x: 1250 }} border={{ wrapper: true, cell: true }} />
+        pagination={{ pageSize: 8 }} scroll={{ x: 1010 }} border={{ wrapper: true }} />
 
       <Modal title={`修改配置 · ${editing?.config.configKey ?? ''}`} visible={!!editing} onCancel={() => setEditing(null)} onOk={save}>
         {editing && (
           <Form layout="vertical">
             <Form.Item label="取值类型">
               <Select value={editing.config.valueType} disabled>
-                <Select.Option value="STRING">STRING</Select.Option>
-                <Select.Option value="NUMBER">NUMBER</Select.Option>
-                <Select.Option value="BOOLEAN">BOOLEAN</Select.Option>
+                <Select.Option value="STRING">文本</Select.Option>
+                <Select.Option value="NUMBER">数字</Select.Option>
+                <Select.Option value="BOOLEAN">布尔</Select.Option>
                 <Select.Option value="JSON">JSON</Select.Option>
               </Select>
             </Form.Item>

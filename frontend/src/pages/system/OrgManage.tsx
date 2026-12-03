@@ -1,41 +1,44 @@
 /** 组织管理：A7 停用的单向终态 + A20 有效停用灰显（R1）/ 物化路径 */
 import { useEffect, useMemo, useState } from 'react';
 import { Table, Space, Tag, Button, Message, Popconfirm, Alert } from '@arco-design/web-react';
-import { IconStop, IconPlus } from '@arco-design/web-react/icon';
+import { IconStop, IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
-import { queryApi, mutateApi, type ApiError } from '@/api/client';
+import { queryApi, mutateApi, explainError, type ApiError } from '@/api/client';
 import type { Organization } from '@/types/ontology';
 
 export default function OrgManage() {
   const [orgs, setOrgs] = useState<Organization[]>([]);
+  const [keyword, setKeyword] = useState('');
   const reload = () => { void queryApi.organizations().then(setOrgs); };
   useEffect(reload, []);
 
-  const sorted = useMemo(() => [...orgs].sort((a, b) => a.orgPath.localeCompare(b.orgPath)), [orgs]);
+  const sorted = useMemo(() => [...orgs]
+    .filter((o) => !keyword || o.orgName.includes(keyword) || o.orgId.includes(keyword))
+    .sort((a, b) => a.orgPath.localeCompare(b.orgPath)), [orgs, keyword]);
   const nameOf = (id?: string) => id ? (orgs.find((o) => o.orgId === id)?.orgName ?? id) : '—（根节点）';
 
   const columns: TableProps<Organization>['columns'] = [
     {
-      title: '组织名称', dataIndex: 'orgName', width: 200,
+      title: '组织名称', dataIndex: 'orgName', width: 240,
       render: (v: string, r: Organization) => {
         const depth = r.orgPath.split('/').filter(Boolean).length - 1;
         return (
-          <Space size={4} style={{ paddingLeft: depth * 16, opacity: r.effectiveStatus === 'DISABLED' ? 0.5 : 1 }}>
-            <span>{v}</span>
-            {r.effectiveStatus === 'DISABLED' && r.status === 'ENABLED' && <Tag size="small" color="gray">上级已停用</Tag>}
-          </Space>
+          <span style={{ display: 'inline-block', paddingLeft: depth * 16, opacity: r.effectiveStatus === 'DISABLED' ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+            {v}
+          </span>
         );
       },
     },
-    { title: 'orgId', dataIndex: 'orgId', width: 110 },
-    { title: 'parentId', dataIndex: 'parentId', width: 130, render: (v?: string) => nameOf(v) },
+    { title: '组织编号', dataIndex: 'orgId', width: 110 },
+    { title: '上级组织', dataIndex: 'parentId', width: 130, render: (v?: string) => nameOf(v) },
     { title: '组织路径', dataIndex: 'orgPath', width: 240, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
-    { title: 'status', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
+    { title: '状态', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
     {
-      title: '有效状态', dataIndex: 'effectiveStatus', width: 180,
+      title: '有效状态', dataIndex: 'effectiveStatus', width: 245,
       render: (v: string, r: Organization) => (
         <Space size={4}>
           <StatusTag dictTypeCode="sys_org_status" value={v} />
@@ -62,7 +65,7 @@ export default function OrgManage() {
                   reload();
                 }).catch((e: unknown) => {
                   const err = e as ApiError;
-                  Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '停用失败'}`);
+                  Message.error(err.message || explainError(err.status));
                 });
               }}
             >
@@ -76,14 +79,29 @@ export default function OrgManage() {
   ];
 
   return (
-    <PageContainer
-      title="组织管理"
-      subtitle="管理组织架构及其层级关系"
-      extra={<Alert type="warning" content="组织停用后不可重新启用，也不提供删除操作。" />}
-    >
+    <PageContainer title="组织管理">
+      <SearchForm
+        fields={[
+          { field: 'keyword', label: '组织名称', placeholder: '组织名称 / 组织编号' },
+        ]}
+        onSearch={(v) => setKeyword(v.keyword ?? '')}
+        onReset={() => setKeyword('')}
+      />
+
+      <Alert type="warning" content="组织停用后不可重新启用，也不提供删除操作。" style={{ marginBottom: 16 }} />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Space>
+          <Permission permKey="system:org:create">
+            <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增组织功能暂未开放')}>新增组织</Button>
+          </Permission>
+        </Space>
+        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      </div>
+
       <Table
         rowKey="orgId" columns={columns} data={sorted}
-        pagination={false} scroll={{ x: 1500 }} border={{ wrapper: true, cell: true }}
+        pagination={false} scroll={{ x: 1285 }} border={{ wrapper: true }}
       />
     </PageContainer>
   );

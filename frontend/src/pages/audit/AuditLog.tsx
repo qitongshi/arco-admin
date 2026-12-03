@@ -1,15 +1,14 @@
 /** 操作日志：A8 append-only 只读、A17 审计独占读、A23 costMs=-1 哨兵过滤 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Tag, Button, Message, Drawer, Descriptions, Input, Alert, Grid } from '@arco-design/web-react';
-import { IconDownload, IconEye } from '@arco-design/web-react/icon';
+import { Table, Tag, Button, Message, Drawer, Descriptions, Alert, Space } from '@arco-design/web-react';
+import { IconDownload, IconEye, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { SearchForm } from '@/components/SearchForm';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
 import { useSessionStore } from '@/store/sessionStore';
 import type { OperationLog } from '@/types/ontology';
-
-const { Row, Col } = Grid;
 
 /** A23 款 2：-1 不得参与任何耗时聚合 / P99 / 排序 / 告警阈值计算 */
 function isKnownCost(v: number): boolean { return v >= 0; }
@@ -20,7 +19,8 @@ export default function AuditLog() {
   const [detail, setDetail] = useState<OperationLog | null>(null);
   const canReadAudit = useSessionStore((s) => s.canReadAudit);
 
-  useEffect(() => { void queryApi.operationLogs().then(setLogs); }, []);
+  const reload = () => { void queryApi.operationLogs().then(setLogs); };
+  useEffect(reload, []);
 
   const filtered = useMemo(() => logs.filter((l) =>
     !keyword || l.username.includes(keyword) || l.operation.includes(keyword) || l.requestUri.includes(keyword),
@@ -32,26 +32,26 @@ export default function AuditLog() {
 
   if (!canReadAudit()) {
     return (
-      <PageContainer title="操作日志" subtitle="查看系统操作记录与审计日志">
+      <PageContainer title="操作日志">
         <Alert type="error" content="操作日志的完整明细仅审计管理员可查看。请在右上角切换身份为「审计管理员」。" />
       </PageContainer>
     );
   }
 
   const columns: TableProps<OperationLog>['columns'] = [
-    { title: 'logId', dataIndex: 'logId', width: 90 },
-    { title: 'occurredAt', dataIndex: 'occurredAt', width: 165 },
+    { title: '日志编号', dataIndex: 'logId', width: 90 },
+    { title: '发生时间', dataIndex: 'occurredAt', width: 165 },
     { title: '操作人', dataIndex: 'username', width: 110 },
     { title: '模块', dataIndex: 'module', width: 110 },
     { title: '操作', dataIndex: 'operation', width: 150 },
-    { title: 'requestUri', dataIndex: 'requestUri', width: 200, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
-    { title: 'httpMethod', dataIndex: 'httpMethod', width: 110, render: (v: string) => <Tag size="small">{v}</Tag> },
+    { title: '请求地址', dataIndex: 'requestUri', width: 200, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
+    { title: '请求方法', dataIndex: 'httpMethod', width: 110, render: (v: string) => <Tag size="small">{v}</Tag> },
     {
-      title: 'resultStatus', dataIndex: 'resultStatus', width: 120,
+      title: '结果', dataIndex: 'resultStatus', width: 120,
       render: (v: string) => <Tag color={v === 'SUCCESS' ? 'green' : 'red'} size="small">{v}</Tag>,
     },
     {
-      title: 'costMs', dataIndex: 'costMs', width: 110,
+      title: '耗时', dataIndex: 'costMs', width: 110,
       // A23：-1 是未知哨兵，不参与排序，展示为「—」
       sorter: (a, b) => (isKnownCost(a.costMs) && isKnownCost(b.costMs)) ? a.costMs - b.costMs : 0,
       render: (v: number) => v === -1 ? <Tag size="small" color="gray">未采集</Tag> : `${v} ms`,
@@ -66,25 +66,29 @@ export default function AuditLog() {
   ];
 
   return (
-    <PageContainer
-      title="操作日志"
-      subtitle="记录系统操作，仅供查看"
-      extra={
+    <PageContainer title="操作日志">
+      <SearchForm
+        fields={[
+          { field: 'keyword', label: '关键字', placeholder: '操作人 / 操作 / 请求地址' },
+        ]}
+        onSearch={(v) => setKeyword(v.keyword ?? '')}
+        onReset={() => setKeyword('')}
+      />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <Permission permKey="audit:log:export">
           <Button icon={<IconDownload />} onClick={() => Message.info('导出内容已做脱敏处理')}>导出</Button>
         </Permission>
-      }
-    >
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={16}>
-          <Input.Search placeholder="按操作人 / 操作 / URI 检索" allowClear onSearch={setKeyword} style={{ maxWidth: 420 }} />
-        </Col>
-        <Col span={8} style={{ textAlign: 'right', color: 'var(--color-text-3)', fontSize: 13 }}>
-          有效耗时记录 {knownCosts.length} 条 · 平均 {avg} ms · 未采集 {unknownCount} 条
-        </Col>
-      </Row>
+        <Space size={16}>
+          <span style={{ color: 'var(--color-text-3)', fontSize: 13 }}>
+            有效耗时记录 {knownCosts.length} 条 · 平均 {avg} ms · 未采集 {unknownCount} 条
+          </span>
+          <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+        </Space>
+      </div>
+
       <Table rowKey="logId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8, showTotal: true }} scroll={{ x: 1400 }} border={{ wrapper: true, cell: true }} />
+        pagination={{ pageSize: 8, showTotal: true }} scroll={{ x: 1265 }} border={{ wrapper: true }} />
 
       <Drawer title="日志明细（脱敏后）" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={520}>
         {detail && <Descriptions column={1} data={[

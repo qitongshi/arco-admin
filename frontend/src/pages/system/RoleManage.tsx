@@ -1,9 +1,10 @@
 /** 角色管理：三员角色 builtIn=true 不参与常规角色列表（风险第 4 条） */
 import { useEffect, useMemo, useState } from 'react';
 import { Table, Tabs, Space, Tag, Button, Drawer, Descriptions, Checkbox, Message, Modal } from '@arco-design/web-react';
-import { IconPlus } from '@arco-design/web-react/icon';
+import { IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
@@ -13,34 +14,40 @@ import type { Role, Permission as Perm } from '@/types/ontology';
 const SYS_DATA_SCOPE_DICT = 'sys_data_scope';
 const SYS_ADMIN_DUTY_DICT = 'sys_admin_duty_type';
 
+const permTypeLabel = (t: string) => (t === 'MENU' ? '菜单' : t === 'BUTTON' ? '按钮' : t === 'API' ? '接口' : t);
+
 export default function RoleManage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [perms, setPerms] = useState<Perm[]>([]);
   const [tab, setTab] = useState('normal');
+  const [keyword, setKeyword] = useState('');
   const [detail, setDetail] = useState<Role | null>(null);
   const [grantRole, setGrantRole] = useState<Role | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
 
-  useEffect(() => {
+  const reload = () => {
     void Promise.all([queryApi.roles(), queryApi.permissions()])
       .then(([r, p]) => { setRoles(r); setPerms(p); });
-  }, []);
+  };
+  useEffect(reload, []);
 
-  const normalRoles = useMemo(() => roles.filter((r) => !r.builtIn), [roles]);
-  const dutyRoles = useMemo(() => roles.filter((r) => r.builtIn), [roles]);
+  const normalRoles = useMemo(() => roles.filter((r) => !r.builtIn
+    && (!keyword || r.roleName.includes(keyword) || r.roleKey.includes(keyword))), [roles, keyword]);
+  const dutyRoles = useMemo(() => roles.filter((r) => r.builtIn
+    && (!keyword || r.roleName.includes(keyword) || r.roleKey.includes(keyword))), [roles, keyword]);
 
   const columnsFor = (): TableProps<Role>['columns'] => [
-    { title: 'roleId', dataIndex: 'roleId', width: 100 },
+    { title: '角色编号', dataIndex: 'roleId', width: 100 },
     { title: '角色名称', dataIndex: 'roleName', width: 150 },
-    { title: 'roleKey', dataIndex: 'roleKey', width: 180 },
+    { title: '角色标识', dataIndex: 'roleKey', width: 180 },
     {
-      title: 'adminDutyType', dataIndex: 'adminDutyType', width: 140,
+      title: '履职身份', dataIndex: 'adminDutyType', width: 140,
       render: (v: string | undefined) => v ? <StatusTag dictTypeCode={SYS_ADMIN_DUTY_DICT} value={v} /> : <Tag size="small">—</Tag>,
     },
-    { title: 'dataScope', dataIndex: 'dataScope', width: 140, render: (v: string) => <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={v} /> },
-    { title: 'status', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={v} /> },
+    { title: '数据范围', dataIndex: 'dataScope', width: 140, render: (v: string) => <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={v} /> },
+    { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={v} /> },
     {
-      title: 'builtIn', dataIndex: 'builtIn', width: 90,
+      title: '系统内置', dataIndex: 'builtIn', width: 90,
       render: (v: boolean) => v ? <Tag color="red">是 · 不可删除</Tag> : <Tag>否</Tag>,
     },
     {
@@ -68,34 +75,43 @@ export default function RoleManage() {
   const currentList = tab === 'normal' ? normalRoles : dutyRoles;
 
   return (
-    <PageContainer
-      title="角色管理"
-      subtitle="管理角色及其权限分配"
-      extra={
-        <Permission permKey="system:role:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色功能暂未开放')}>新增角色</Button>
-        </Permission>
-      }
-    >
+    <PageContainer title="角色管理">
+      <SearchForm
+        fields={[
+          { field: 'keyword', label: '角色名称', placeholder: '角色名称 / 角色标识' },
+        ]}
+        onSearch={(v) => setKeyword(v.keyword ?? '')}
+        onReset={() => setKeyword('')}
+      />
+
       <Tabs activeTab={tab} onChange={setTab} type="line">
         {tabs.map((t) => <Tabs.TabPane key={t.key} title={t.title} />)}
       </Tabs>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Space>
+          <Permission permKey="system:role:create">
+            <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色功能暂未开放')}>新增角色</Button>
+          </Permission>
+        </Space>
+        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      </div>
+
       <Table
         rowKey="roleId" columns={columnsFor()} data={currentList}
-        pagination={false} scroll={{ x: 1100 }} border={{ wrapper: true, cell: true }}
-        style={{ marginTop: 12 }}
+        pagination={false} scroll={{ x: 1060 }} border={{ wrapper: true }}
       />
 
       <Drawer title="角色详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={460}>
         {detail && (
           <Descriptions column={1} data={[
-            { label: 'roleId', value: detail.roleId },
-            { label: 'roleName', value: detail.roleName },
-            { label: 'roleKey', value: detail.roleKey },
-            { label: 'adminDutyType', value: detail.adminDutyType ?? '—' },
-            { label: 'dataScope', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
-            { label: 'status', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
-            { label: 'builtIn', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否' },
+            { label: '角色编号', value: detail.roleId },
+            { label: '角色名称', value: detail.roleName },
+            { label: '角色标识', value: detail.roleKey },
+            { label: '履职身份', value: detail.adminDutyType ?? '—' },
+            { label: '数据范围', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
+            { label: '状态', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
+            { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否' },
           ]} />
         )}
       </Drawer>
@@ -112,7 +128,7 @@ export default function RoleManage() {
           {perms.map((p) => (
             <Checkbox key={p.permissionId} value={p.permKey}>
               <Space size={6}>
-                <Tag size="small" color={p.permType === 'MENU' ? 'arcoblue' : p.permType === 'BUTTON' ? 'green' : 'orange'}>{p.permType}</Tag>
+                <Tag size="small" color={p.permType === 'MENU' ? 'arcoblue' : p.permType === 'BUTTON' ? 'green' : 'orange'}>{permTypeLabel(p.permType)}</Tag>
                 <code>{p.permKey}</code>
                 <span>{p.permName}</span>
               </Space>

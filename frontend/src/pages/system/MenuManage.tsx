@@ -1,12 +1,15 @@
 /** 菜单管理：A20 单父树（允许多个顶级节点）、A5 permKey 仅展示绑定 */
 import { useEffect, useMemo, useState } from 'react';
 import { Tree, Card, Space, Tag, Button, Descriptions, Grid, Message } from '@arco-design/web-react';
+import { IconPlus } from '@arco-design/web-react/icon';
 import { PageContainer } from '@/components/PageContainer';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
 import type { Menu, Permission as Perm } from '@/types/ontology';
 
 const { Row, Col } = Grid;
+
+const permTypeLabel = (t: string) => (t === 'MENU' ? '菜单' : t === 'BUTTON' ? '按钮' : t === 'API' ? '接口' : t);
 
 export default function MenuManage() {
   const [menus, setMenus] = useState<Menu[]>([]);
@@ -37,18 +40,18 @@ export default function MenuManage() {
   }, [menus]);
 
   return (
-    <PageContainer
-      title="菜单管理"
-      subtitle="管理系统菜单与导航入口"
-      extra={
-        <Permission permKey="system:menu:update">
-          <Button type="primary" onClick={() => Message.info('新增菜单功能暂未开放')}>新增菜单</Button>
-        </Permission>
-      }
-    >
+    <PageContainer title="菜单管理">
       <Row gutter={16}>
         <Col span={14}>
-          <Card title="菜单树" bordered={false}>
+          <Card
+            title="菜单树"
+            bordered={false}
+            extra={
+              <Permission permKey="system:menu:update">
+                <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增菜单功能暂未开放')}>新增菜单</Button>
+              </Permission>
+            }
+          >
             <Tree
               treeData={treeData}
               defaultExpandedKeys={menus.filter((m) => menus.some((c) => c.parentId === m.menuId)).map((m) => m.menuId)}
@@ -64,15 +67,15 @@ export default function MenuManage() {
           <Card title="节点详情" bordered={false}>
             {selected ? (
               <Descriptions column={1} data={[
-                { label: 'menuId', value: selected.menuId },
-                { label: 'menuName', value: selected.menuName },
-                { label: 'parentId', value: selected.parentId ?? 'null（顶级）' },
-                { label: 'routePath', value: selected.routePath },
-                { label: 'componentPath', value: selected.componentPath },
+                { label: '菜单编号', value: selected.menuId },
+                { label: '菜单名称', value: selected.menuName },
+                { label: '上级菜单', value: selected.parentId ?? '顶级' },
+                { label: '路由路径', value: selected.routePath },
+                { label: '组件路径', value: selected.componentPath },
                 { label: '权限标识', value: selected.permKey ?? '空（全员可见）' },
-                { label: 'visible', value: String(selected.visible) },
-                { label: 'sortOrder', value: String(selected.sortOrder) },
-                { label: 'status', value: selected.status },
+                { label: '是否显示', value: selected.visible ? '是' : '否' },
+                { label: '排序', value: String(selected.sortOrder) },
+                { label: '状态', value: selected.status === 'ENABLED' ? '启用' : '停用' },
               ]} />
             ) : (
               <Space direction="vertical">
@@ -87,7 +90,7 @@ export default function MenuManage() {
             <Space direction="vertical" size={4}>
               {perms.slice(0, 8).map((p) => (
                 <Space key={p.permissionId} size={6}>
-                  <Tag size="small">{p.permType}</Tag><code style={{ fontSize: 12 }}>{p.permKey}</code>
+                  <Tag size="small">{permTypeLabel(p.permType)}</Tag><code style={{ fontSize: 12 }}>{p.permKey}</code>
                 </Space>
               ))}
               <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>共 {perms.length} 项，完整列表见角色授权弹窗</span>

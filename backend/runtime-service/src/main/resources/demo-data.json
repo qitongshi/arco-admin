@@ -13,6 +13,12 @@
       "builtIn": true
     },
     {
+      "dictTypeId": "dt-03",
+      "dictTypeCode": "sys_common_status",
+      "dictTypeName": "通用状态",
+      "builtIn": true
+    },
+    {
       "dictTypeId": "dt-04",
       "dictTypeCode": "sys_data_scope",
       "dictTypeName": "数据权限范围",
@@ -85,6 +91,22 @@
     {
       "dictItemId": "di-05",
       "dictTypeId": "dt-02",
+      "itemLabel": "停用",
+      "itemValue": "DISABLED",
+      "sortOrder": 2,
+      "status": "ENABLED"
+    },
+    {
+      "dictItemId": "di-06",
+      "dictTypeId": "dt-03",
+      "itemLabel": "启用",
+      "itemValue": "ENABLED",
+      "sortOrder": 1,
+      "status": "ENABLED"
+    },
+    {
+      "dictItemId": "di-07",
+      "dictTypeId": "dt-03",
       "itemLabel": "停用",
       "itemValue": "DISABLED",
       "sortOrder": 2,
