@@ -29,8 +29,6 @@
 | POST | `/users/{id}/disable` | A11 状态机；重复停用 A22 幂等 |
 | POST | `/users/{id}/enable` | A11 状态机 DISABLED→ACTIVE |
 | PUT | `/configs/{id}?value=` | A10 类型匹配 + A15 域隔离 + A22 幂等 |
-| POST | `/tenants/{id}/extend?expireAt=` | A21 幂等；新到期须晚于当前且不早于原值 |
-| POST | `/tenants/{id}/disable` | A15 平台域豁免 + A21 事件完备 |
 | DELETE | `/files/{id}` | A12 逻辑删除 + A22 幂等 + A15 域隔离 |
 | POST | `/organizations/{id}/disable` | A7 单向终态 + A20 根组织约束 |
 
@@ -39,7 +37,6 @@
 - `api/client.ts` 新增 `mutateApi` 与 `isNoop()`；写后 `reload()` 重新拉取只读投影。
 - 用户管理：编辑昵称（Modal）、停用/启用真实调用；A22 同值提示 "A22 幂等无操作"。
 - 系统配置：修改值走 `changeConfigValue`，A10/A15 拒绝由后端错误体展示。
-- 租户管理：续期（日期输入）、停用真实调用。
 - 文件管理：删除走后端逻辑删除，列表即时过滤 `_deleted`。
 - 组织管理：停用真实调用，A7 终态幂等。
 - 所有写按钮统一 `ApiError` 错误提示（status + axiom + message）。
@@ -49,8 +46,7 @@
 - 后端 `mvn -pl runtime-service -am install` 通过；前端 `pnpm typecheck` / `pnpm build` 通过（1207 模块）。
 - 用户编辑昵称：变更返回 200 且列表同步；同值走 A22 幂等分支。
 - 用户停用/启用：A11 状态机生效，重复操作幂等。
-- 配置改值：NUMBER 类型改值成功；缩短租户到期返回 `400 A10`（领域层拒绝）。
-- 租户续期/停用：A21 幂等与事件完备生效。
+- 配置改值：NUMBER 类型改值成功；非法类型返回 `400 A10`（领域层拒绝）。
 - 文件删除：返回 200、列表即时移除 `f-001`；组织停用状态改为 DISABLED。
 - A8 留痕：一次写操作后审计员可见操作日志由 1 条增至 2 条。
 - 经 `serve.mjs` 代理（模拟公网路径）写接口与深链接 fallback 均 200。
@@ -58,7 +54,7 @@
 ## 六、已接受取舍 / 未覆盖
 
 1. **demo 命令仓储为内存态**：重启恢复初始快照，写操作不持久化；生产按 C19 替换为 MyBatis-Plus + Seata 事务。
-2. **请求方租户域简化**：命令接口 `tenantOf()` 当前恒取 PLATFORM 哨兵（对应 SYS_ADMIN 演示身份）；生产需从会话/网关注入真实 CallContext。
+2. **请求方身份**：V3.0 单租户后命令接口无租户参数；生产需从会话/网关注入真实 CallContext（A17 审计读仍需 X-Active-Duty）。
 3. **未开放的写能力**：角色授权、菜单增删移动、字典项增删改、用户新增（身份注册 Saga）、批量操作等依赖组合实体 / 跨上下文 Saga / ACL，属 C19 生产适配器范围，前端保留明确的领域规则说明，不伪装可用。
 4. **领域事件消费**：本版以一次请求一条 OperationLog 留痕（A8），未接 RocketMQ Outbox（C19）；领域事件本身不暴露给前端。
 5. 本体仍 V2.8，A24 保持空缺。

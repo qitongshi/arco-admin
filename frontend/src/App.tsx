@@ -18,7 +18,6 @@ import OrgManage from '@/pages/system/OrgManage';
 import DictManage from '@/pages/system/DictManage';
 import ConfigManage from '@/pages/system/ConfigManage';
 import FileManage from '@/pages/system/FileManage';
-import TenantManage from '@/pages/platform/TenantManage';
 import AuditLog from '@/pages/audit/AuditLog';
 
 /** 路由守卫：无 permKey 时按 A5 放行；否则校验会话并集 */
@@ -59,7 +58,6 @@ function AppRoutes() {
       case '/system/dict': return <Guarded permKey="system:dict:list"><DictManage /></Guarded>;
       case '/system/config': return <Guarded permKey="system:config:list"><ConfigManage /></Guarded>;
       case '/system/file': return <Guarded permKey="system:file:list"><FileManage /></Guarded>;
-      case '/platform/tenant': return <Guarded permKey="system:tenant:list"><TenantManage /></Guarded>;
       case '/audit/log': return <Guarded permKey="audit:log:list"><AuditLog /></Guarded>;
       default: return <NoPermission />;
     }

@@ -11,7 +11,7 @@ import java.util.Objects;
  * OrgPath —— 物化路径值对象（本体 §3 / **A20 物化路径完整性** / 建模文档 §4，达梦兼容见本体第二部分4）。
  *
  * 【公理归属 V2.3】路径格式、段合法性、rebase 前缀一致性、子树 LIKE 转义均属 A20；
- * A20 不覆盖跨租户（A1）、平台域（A15）、禁删（A7）与数据权限展开（A6）。
+ * A20 不覆盖禁删（A7）与数据权限展开（A6）。
  *
  * 格式 {@code /1/5/12/}：以 '/' 开头、以 '/' 结尾，段间用 '/' 分隔，段 = orgId。
  * 【不可变】所有变更返回新实例；禁止 setter。
@@ -33,9 +33,8 @@ public final class OrgPath implements ValueObject {
                     "orgPath 必须以 '/' 开头且以 '/' 结尾: " + value);
         }
         // 逐段校验：段非空、不含首尾空白、不含 '/'
-        // 【刻意不禁止 '_' / '%'】本体 A4-2 的 PLATFORM_ORG 哨兵含下划线；
-        // LIKE 通配符风险由 subtreeLikePrefix() + LIKE_ESCAPE_CHAR 在输出侧转义解决，
-        // 而不是限制业务 ID 字符集（限制字符集会与本体冲突且挡不住历史数据）。
+        // 【刻意不禁止 '_' / '%'】LIKE 通配符风险由 subtreeLikePrefix() + LIKE_ESCAPE_CHAR
+        // 在输出侧转义解决，而不是限制业务 ID 字符集（挡不住历史数据）。
         String inner = value.substring(1, value.length() - 1);
         for (String seg : inner.split("/", -1)) {
             if (seg.isEmpty() || seg.isBlank() || seg.trim().length() != seg.length()) {
@@ -128,9 +127,8 @@ public final class OrgPath implements ValueObject {
     /**
      * 子树查询前缀：/1/5/ → /1/5/%。
      *
-     * 【A4-2 哨兵兼容】路径段中的 '\' / '%' / '_' 先转义再拼 '%'：
-     * 例如 /PLATFORM_ORG/ → /PLATFORM\_ORG/%，避免 '_' 被 LIKE 当单字符通配，
-     * 造成 /PLATFORMXORG/ 之类路径被误纳入子树（跨组织越权）。
+     * 路径段中的 '\' / '%' / '_' 先转义再拼 '%'，避免 '_' 被 LIKE 当单字符通配，
+     * 造成相似 ID 的路径被误纳入子树（跨组织越权）。
      * 调用方 SQL 必须为 {@code LIKE ? ESCAPE '\'}。
      */
     public String subtreeLikePrefix() {

@@ -12,8 +12,7 @@ import java.util.Objects;
 /**
  * AuditQueryService ——【A17 / 建模 §7】审计日志只读查询服务（domain 侧）。
  *
- * 建模 §7：{@code AuditQueryService.query(requesterDuty, tenantScope, condition)}，
- * 「查询侧单独提供只读服务并实施 A17 独占鉴权」，且「查询走独立的只读服务，
+ * 建模 §7 要求「查询侧单独提供只读服务并实施 A17 独占鉴权」，且「查询走独立的只读服务，
  * 与写入仓储分离」。
  *
  * 【只读边界：本服务只做两件事】
@@ -47,7 +46,7 @@ public final class AuditQueryService {
      * 执行一次审计日志查询的**鉴权 + 留痕事实产生**。
      *
      * @param accessLogId  本次访问留痕将使用的新 logId（由 application 生成，domain 不造 ID）
-     * @param ctx          A17 判定上下文（含已解析的 requesterDuty / dutyScope / 租户范围）
+     * @param ctx          A17 判定上下文（含已解析的 requesterDuty）
      * @param rawCondition 查询条件的原始载荷（将按策略脱敏后写入留痕，不含明文）
      * @param module       留痕日志的 module（本体属性，由 application 传入，domain 不硬编码）
      * @param operation    留痕日志的 operation（同上）
@@ -56,7 +55,7 @@ public final class AuditQueryService {
      *                     `{-1} ∪ [0,+∞)`，`-1` = 未知 / 未采集，`0` = 真实瞬时）
      * @param now          发生时刻
      * @return 终止型事实；application 负责把它落成一条 OperationLog
-     * @throws DomainRuleViolation A17 —— 非 AUDIT_ADMIN 或越租户读取
+     * @throws DomainRuleViolation A17 —— 非 AUDIT_ADMIN
      */
     public AuditLogAccessed query(
             String accessLogId, AuditReadContext ctx, RawRequest rawCondition,
@@ -72,12 +71,10 @@ public final class AuditQueryService {
         SanitizedRequest sanitized = sanitizationSpec.sanitize(rawCondition);   // A8
         return new AuditLogAccessed(
                 accessLogId,
-                ctx.requesterTenantId(),
                 ctx.requesterIdentityId(),
                 ctx.requesterUserId(),
                 ctx.requesterUsername(),
-                module, operation, sanitized, resultStatus, costMs,
-                ctx.dutyScope(), ctx.targetTenantId(), now);
+                module, operation, sanitized, resultStatus, costMs, now);
     }
 
     /**

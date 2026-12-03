@@ -5,7 +5,7 @@
  * 并同步更新查询仓储持有的 JsonNode 根节点，使读接口立即看到写后的状态（同一进程内读写一致）。
  * 生产按 C19 替换为 MyBatis-Plus 仓储（含事务），本类替换不影响 application / interfaces。</p>
  *
- * <p>本体零改动：这里只承载本体 V2.8 已有属性的状态变更，不新增概念 / 字段。</p>
+ * <p>本体零改动：这里只承载本体 V3.0 已有属性的状态变更，不新增概念 / 字段。</p>
  */
 package com.ontology.admin.runtime.command;
 

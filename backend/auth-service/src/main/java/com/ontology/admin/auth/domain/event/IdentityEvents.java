@@ -16,8 +16,6 @@ public final class IdentityEvents {
         @Override public String eventType() { return "IdentityCreated"; }
         @Override public String aggregateType() { return "UserIdentity"; }
         @Override public String aggregateId() { return identityId; }
-        @Override public String tenantId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("identityId", identityId, "email", email == null ? "" : email,
                     "mobile", mobile == null ? "" : mobile);
@@ -28,8 +26,6 @@ public final class IdentityEvents {
         @Override public String eventType() { return "IdentityDisabled"; }
         @Override public String aggregateType() { return "UserIdentity"; }
         @Override public String aggregateId() { return identityId; }
-        @Override public String tenantId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() { return Map.of("identityId", identityId); }
     }
 
@@ -37,8 +33,6 @@ public final class IdentityEvents {
         @Override public String eventType() { return "PasswordChanged"; }
         @Override public String aggregateType() { return "UserIdentity"; }
         @Override public String aggregateId() { return identityId; }
-        @Override public String tenantId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         /** 刻意不含 passwordHash（A8） */
         @Override public Map<String, Object> payload() { return Map.of("identityId", identityId); }
     }

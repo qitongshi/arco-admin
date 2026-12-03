@@ -23,11 +23,8 @@ public final class OrgDeletableSpec implements Specification<Organization> {
         if (candidate == null) {
             return false;
         }
-        if (candidate.isPlatformSentinel()) {
-            return false;                     // A15：哨兵组织永不删除
-        }
-        return !referencePort.hasChildren(candidate.id(), candidate.tenantId())
-                && !referencePort.hasMembers(candidate.id(), candidate.tenantId());
+        return !referencePort.hasChildren(candidate.id())
+                && !referencePort.hasMembers(candidate.id());
     }
 
     /** 不满足即抛 A7（携带具体原因，便于前端提示改用停用） */
@@ -35,14 +32,11 @@ public final class OrgDeletableSpec implements Specification<Organization> {
         if (candidate == null) {
             throw new DomainRuleViolation("A7", "待删除组织不能为空");
         }
-        if (candidate.isPlatformSentinel()) {
-            throw new DomainRuleViolation("A15", "平台哨兵组织不得删除");
-        }
-        if (referencePort.hasChildren(candidate.id(), candidate.tenantId())) {
+        if (referencePort.hasChildren(candidate.id())) {
             throw new DomainRuleViolation("A7",
                     "存在下级组织，禁止物理删除，请改用停用: " + candidate.id().value());
         }
-        if (referencePort.hasMembers(candidate.id(), candidate.tenantId())) {
+        if (referencePort.hasMembers(candidate.id())) {
             throw new DomainRuleViolation("A7",
                     "存在组织成员，禁止物理删除，请改用停用: " + candidate.id().value());
         }

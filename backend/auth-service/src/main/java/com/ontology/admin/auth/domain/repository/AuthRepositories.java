@@ -7,7 +7,6 @@ import com.ontology.admin.auth.domain.model.member.User;
 import com.ontology.admin.auth.domain.model.session.SessionId;
 import com.ontology.admin.auth.domain.model.session.SessionState;
 import com.ontology.admin.auth.domain.model.shared.IdentityId;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.model.shared.UserId;
 import com.ontology.admin.common.domain.Repository;
 
@@ -29,10 +28,9 @@ public final class AuthRepositories {
     }
 
     public interface UserRepository extends Repository<User, UserId> {
-        /** 登录时列出自然人的全部可用成员关系（TenantSelector 使用） */
-        List<User> findAvailableByIdentityId(IdentityId identityId);
-        Optional<User> findByTenantAndUsername(TenantId tenantId, String username);
-        Optional<User> findByTenantAndId(TenantId tenantId, UserId userId);
+        /** 单租户：一个自然人对应一个成员身份 */
+        Optional<User> findByIdentityId(IdentityId identityId);
+        Optional<User> findByUsername(String username);
     }
 
     public interface SessionStateRepository extends Repository<SessionState, SessionId> {

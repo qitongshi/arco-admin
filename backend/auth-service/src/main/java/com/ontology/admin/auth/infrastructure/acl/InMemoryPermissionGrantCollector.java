@@ -1,7 +1,6 @@
 package com.ontology.admin.auth.infrastructure.acl;
 
 import com.ontology.admin.auth.domain.model.shared.PermKey;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.service.Ports;
 
 import java.util.HashMap;
@@ -19,20 +18,18 @@ public final class InMemoryPermissionGrantCollector implements Ports.PermissionG
 
     private final Map<String, Set<PermKey>> grants = new HashMap<>();
 
-    private static String key(String userId, String tenantId) { return tenantId + "|" + userId; }
-
-    public InMemoryPermissionGrantCollector grant(String userId, String tenantId, Set<String> permKeys) {
-        grants.put(key(userId, tenantId), PermKey.of(permKeys));
+    public InMemoryPermissionGrantCollector grant(String userId, Set<String> permKeys) {
+        grants.put(userId, PermKey.of(permKeys));
         return this;
     }
 
     /** 测试用：模拟角色被撤销权限 */
-    public InMemoryPermissionGrantCollector revokeAll(String userId, String tenantId) {
-        grants.put(key(userId, tenantId), Set.of());
+    public InMemoryPermissionGrantCollector revokeAll(String userId) {
+        grants.put(userId, Set.of());
         return this;
     }
 
-    @Override public Set<PermKey> collect(String userId, TenantId tenantId) {
-        return grants.getOrDefault(key(userId, tenantId.value()), Set.of());
+    @Override public Set<PermKey> collect(String userId) {
+        return grants.getOrDefault(userId, Set.of());
     }
 }

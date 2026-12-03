@@ -15,7 +15,7 @@ import java.util.Objects;
  *
  * 不变量：
  *  - A13：email / mobile 至少其一必填且全局唯一；
- *  - A1：不携带任何租户业务数据（角色、组织、配置全挂在 User 上）；
+ *  - 不携带任何成员业务数据（角色、组织、配置全挂在 User 上）；
  *  - A8 / A2：passwordHash 只经 Credential 封装，绝不出现在 VO / 事件 / 日志；
  *  - A11：全局状态 ACTIVE↔DISABLED。
  *

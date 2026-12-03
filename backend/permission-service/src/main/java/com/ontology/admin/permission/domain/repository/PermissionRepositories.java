@@ -5,7 +5,12 @@ import com.ontology.admin.permission.domain.model.menu.Menu;
 import com.ontology.admin.permission.domain.model.permission.Permission;
 import com.ontology.admin.permission.domain.model.role.Role;
 import com.ontology.admin.permission.domain.model.role.RoleAssignment;
-import com.ontology.admin.permission.domain.model.shared.*;
+import com.ontology.admin.permission.domain.model.shared.MenuId;
+import com.ontology.admin.permission.domain.model.shared.PermKey;
+import com.ontology.admin.permission.domain.model.shared.PermissionId;
+import com.ontology.admin.permission.domain.model.shared.RoleId;
+import com.ontology.admin.permission.domain.model.shared.RoleKey;
+import com.ontology.admin.permission.domain.model.shared.UserId;
 
 import java.util.Collection;
 import java.util.List;
@@ -17,11 +22,9 @@ public final class PermissionRepositories {
     private PermissionRepositories() {}
 
     public interface RoleRepository extends Repository<Role, RoleId> {
-        Optional<Role> findByRoleKey(TenantId tenantId, RoleKey roleKey);
+        Optional<Role> findByRoleKey(RoleKey roleKey);
 
-        List<Role> findByTenant(TenantId tenantId);
-
-        List<Role> findByDutyScope(DutyScope scope);
+        List<Role> findAll();
 
         List<Role> findAllById(Collection<RoleId> ids);
     }
@@ -35,6 +38,6 @@ public final class PermissionRepositories {
     }
 
     public interface MenuRepository extends Repository<Menu, MenuId> {
-        List<Menu> findTreeByTenant(TenantId tenantId);
+        List<Menu> findTree();
     }
 }

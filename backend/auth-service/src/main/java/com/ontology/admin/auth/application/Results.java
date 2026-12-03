@@ -18,10 +18,8 @@ public final class Results {
             String sessionId,
             String identityId,
             String userId,
-            String tenantId,
             String activeDuty,                 // null = 普通成员
-            List<String> availableDuties,       // 前端「履职身份切换器」数据源
-            List<String> availableTenantIds     // 前端「租户切换器」数据源
+            List<String> availableDuties       // 前端「履职身份切换器」数据源
     ) {}
 
     /** A14 每次请求复核结果；refreshed=true 表示本次触发了 permVersion 懒失效重算 */
@@ -35,13 +33,11 @@ public final class Results {
     public record MemberResult(
             String identityId,
             String userId,
-            String tenantId,
             String orgId
     ) {}
 
     public record SwitchResult(
             String sessionId,
-            String tenantId,
             String activeDuty,
             boolean canReadAuditLog
     ) {}

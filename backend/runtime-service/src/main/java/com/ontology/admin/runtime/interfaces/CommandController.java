@@ -35,48 +35,26 @@ public class CommandController {
     @PutMapping("/users/{userId}/nickname")
     public ResponseEntity<Object> editNickname(
             @PathVariable("userId") String userId,
-            @RequestParam("nickname") String nickname,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.editUserNickname(userId, nickname, tenantOf(duty)));
+            @RequestParam("nickname") String nickname) {
+        return run(() -> commands.editUserNickname(userId, nickname));
     }
 
     @PostMapping("/users/{userId}/disable")
-    public ResponseEntity<Object> disableUser(
-            @PathVariable("userId") String userId,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.disableUser(userId, tenantOf(duty)));
+    public ResponseEntity<Object> disableUser(@PathVariable("userId") String userId) {
+        return run(() -> commands.disableUser(userId));
     }
 
     @PostMapping("/users/{userId}/enable")
-    public ResponseEntity<Object> enableUser(
-            @PathVariable("userId") String userId,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.enableUser(userId, tenantOf(duty)));
+    public ResponseEntity<Object> enableUser(@PathVariable("userId") String userId) {
+        return run(() -> commands.enableUser(userId));
     }
 
-    // --- 系统配置：A22 幂等 + A10 + A15 ---
+    // --- 系统配置：A22 幂等 + A10 + A16 ---
     @PutMapping("/configs/{configId}")
     public ResponseEntity<Object> changeConfig(
             @PathVariable("configId") String configId,
-            @RequestParam("value") String value,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.changeConfigValue(configId, value, tenantOf(duty)));
-    }
-
-    // --- 租户：A21 幂等 + A15 ---
-    @PostMapping("/tenants/{tenantId}/extend")
-    public ResponseEntity<Object> extendTenant(
-            @PathVariable("tenantId") String tenantId,
-            @RequestParam("expireAt") String expireAt,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.extendTenant(tenantId, expireAt, tenantOf(duty)));
-    }
-
-    @PostMapping("/tenants/{tenantId}/disable")
-    public ResponseEntity<Object> disableTenant(
-            @PathVariable("tenantId") String tenantId,
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        return run(() -> commands.disableTenant(tenantId, tenantOf(duty)));
+            @RequestParam("value") String value) {
+        return run(() -> commands.changeConfigValue(configId, value));
     }
 
     // --- 文件：A12 逻辑删除 + A22 幂等 ---
@@ -103,10 +81,5 @@ public class CommandController {
             return ResponseEntity.badRequest().body(Map.of(
                     "status", 400, "axiom", "A10", "message", e.getMessage()));
         }
-    }
-
-    /** 请求方租户域：SYS_ADMIN/SEC_ADMIN 为 PLATFORM 哨兵，AUDIT_ADMIN 亦然 */
-    private String tenantOf(String duty) {
-        return "PLATFORM";
     }
 }

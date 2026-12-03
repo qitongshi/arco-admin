@@ -7,7 +7,6 @@ import { PageContainer } from '@/components/PageContainer';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi, mutateApi, type ApiError } from '@/api/client';
-import { PLATFORM_ORG_ID } from '@/types/ontology';
 import type { Organization } from '@/types/ontology';
 
 export default function OrgManage() {
@@ -34,7 +33,6 @@ export default function OrgManage() {
     { title: 'orgId', dataIndex: 'orgId', width: 110 },
     { title: 'parentId', dataIndex: 'parentId', width: 130, render: (v?: string) => nameOf(v) },
     { title: 'orgPath（物化路径）', dataIndex: 'orgPath', width: 240, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
-    { title: 'tenantId', dataIndex: 'tenantId', width: 120, render: (v: string) => v === 'PLATFORM' ? <Tag color="purple">平台域</Tag> : <Tag>{v}</Tag> },
     { title: 'status', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
     {
       title: 'effectiveStatus（派生只读）', dataIndex: 'effectiveStatus', width: 180,
@@ -69,7 +67,7 @@ export default function OrgManage() {
               }}
             >
               <Button size="mini" type="text" status="danger" icon={<IconStop />}
-                disabled={r.status === 'DISABLED' || r.orgId === PLATFORM_ORG_ID}>停用</Button>
+                disabled={r.status === 'DISABLED'}>停用</Button>
             </Popconfirm>
           </Permission>
         </Space>

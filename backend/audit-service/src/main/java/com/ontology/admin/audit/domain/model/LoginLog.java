@@ -11,14 +11,14 @@ import java.util.Objects;
 /**
  * LoginLog 聚合根（本体 §3 / 建模 §7，append-only）。
  *
- * 【属性严格同源本体 §3】logId（基类）、identityId、userId、username、tenantId、
+ * 【属性严格同源本体 §3】logId（基类）、identityId、userId、username、
  * activeDuty【V2.0 补】、loginType、ip / userAgent / location、resultStatus、occurredAt。
  *
  * 承载公理 / 不变量：
  *  - A8：append-only；ip / userAgent 等敏感字段写入前脱敏；
  *  - 建模 §7 不变量：**登录日志同时记录 identityId + userId + activeDuty**
  *    （三者均 requireText，缺一不可 —— 这是 A16 收紧到 identityId 后审计可追溯的前提）；
- *  - A14：activeDuty 是会话态三员履职身份，以字符串协议记录，不 import 其它上下文类型。
+ *  - A14：activeDuty 是会话态履职身份，以字符串协议记录，不 import 其它上下文类型。
  *
  * 【脱敏同样是结构性保证】工厂只接受原始 ip / userAgent / location + SanitizationSpec，
  * 内部逐字段 apply，聚合持有的是脱敏值；location 是否敏感由策略决定，domain 不自行假设。
@@ -30,7 +30,6 @@ public final class LoginLog extends AggregateRoot<LogId> {
     private final String identityId;
     private final String userId;
     private final String username;
-    private final String tenantId;
     private final String activeDuty;
     private final String loginType;
     private final String ip;
@@ -40,14 +39,13 @@ public final class LoginLog extends AggregateRoot<LogId> {
     private final Instant occurredAt;
 
     private LoginLog(LogId id, String identityId, String userId, String username,
-                     String tenantId, String activeDuty, String loginType,
+                     String activeDuty, String loginType,
                      String ip, String userAgent, String location,
                      String resultStatus, Instant occurredAt) {
         super(id);
         this.identityId = requireText(identityId, "identityId", "A8");
         this.userId = requireText(userId, "userId", "A8");
         this.username = requireText(username, "username", "A8");
-        this.tenantId = requireText(tenantId, "tenantId", "A1");
         this.activeDuty = requireText(activeDuty, "activeDuty", "A8");
         this.loginType = requireText(loginType, "loginType", "A8");
         this.ip = Objects.requireNonNull(ip, "ip 不能为空");
@@ -62,13 +60,13 @@ public final class LoginLog extends AggregateRoot<LogId> {
      * 不产生任何领域事件（append-only 终止型记录）。
      */
     public static LoginLog create(
-            LogId id, String identityId, String userId, String username, String tenantId,
+            LogId id, String identityId, String userId, String username,
             String activeDuty, String loginType,
             String rawIp, String rawUserAgent, String rawLocation,
             String resultStatus, SanitizationSpec spec, Instant occurredAt) {
         Objects.requireNonNull(id, "logId 不能为空");
         Objects.requireNonNull(spec, "SanitizationSpec 不能为空");
-        return new LoginLog(id, identityId, userId, username, tenantId, activeDuty, loginType,
+        return new LoginLog(id, identityId, userId, username, activeDuty, loginType,
                 spec.apply("ip", rawIp),
                 spec.apply("userAgent", rawUserAgent),
                 spec.apply("location", rawLocation),
@@ -77,10 +75,10 @@ public final class LoginLog extends AggregateRoot<LogId> {
 
     /** infrastructure 从持久化重建只读投影；重建不是业务事实，不发事件 */
     public static LoginLog restore(
-            LogId id, String identityId, String userId, String username, String tenantId,
+            LogId id, String identityId, String userId, String username,
             String activeDuty, String loginType, String ip, String userAgent, String location,
             String resultStatus, Instant occurredAt, long version) {
-        LoginLog log = new LoginLog(id, identityId, userId, username, tenantId, activeDuty,
+        LoginLog log = new LoginLog(id, identityId, userId, username, activeDuty,
                 loginType, ip, userAgent, location, resultStatus, occurredAt);
         log.restoreVersion(version);
         return log;
@@ -99,7 +97,6 @@ public final class LoginLog extends AggregateRoot<LogId> {
     public String identityId() { return identityId; }
     public String userId() { return userId; }
     public String username() { return username; }
-    public String tenantId() { return tenantId; }
     public String activeDuty() { return activeDuty; }
     public String loginType() { return loginType; }
     public String ip() { return ip; }

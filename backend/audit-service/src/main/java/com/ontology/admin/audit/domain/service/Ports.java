@@ -12,12 +12,12 @@ package com.ontology.admin.audit.domain.service;
  * 故不进本体、不硬编码，由 {@link SanitizationPolicyPort} 注入，Step 4 配置化。
  *
  * 【刻意不设的端口 —— C08 / 方案 A 已定案】A17 的 {@code requesterDuty} /
- * {@code dutyScope} 来源由 <strong>application 单一装配点</strong>从会话态
+ * {@code requesterDuty} 来源由 <strong>application 单一装配点</strong>从会话态
  * （{@code ActiveDuty} / A16 {@code identityIdOf(userId)} 映射）解析成共享
  * {@code common-domain.CallContext} 后显式传入；domain **不读会话、不读 ThreadLocal、
  * 不开放新端口** —— 这条禁令在 C08 后是<strong>正式裁决</strong>，不再是待办。
  * {@link com.ontology.admin.audit.domain.model.shared.AuditReadContext} 现为
- * {@code CallContext + targetTenantId} 的组合。
+ * {@code CallContext} 的薄封装。
  * 同理，第 1~12 组事件的幂等消费口径仍顺延 C 组（C11）。
  */
 public final class Ports {

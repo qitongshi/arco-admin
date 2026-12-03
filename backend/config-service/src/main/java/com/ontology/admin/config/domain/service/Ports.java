@@ -22,7 +22,7 @@ public final class Ports {
      * （Nacos 配置 / 达梦配置表 / 启动参数均可，domain 不关心来源）。
      *
      * 【为什么 domain 仍需规约而不是直接放行】若完全不校验，
-     * Step 4 就会退化为「谁都能写任意 key」，A10 覆盖语义与 A15 域隔离都会被绕过；
+     * Step 4 就会退化为「谁都能写任意 key」，A10 覆盖语义与 A16 矩阵禁令都会被绕过；
      * 保留一层策略判定，既守住「不自行假设业务规则」，又不制造版本号通胀。
      * 见 {@link ConfigKeyCatalogSpec}。
      */

@@ -6,7 +6,6 @@ import com.ontology.admin.permission.domain.event.PermissionEvents;
 import com.ontology.admin.permission.domain.model.shared.PermKey;
 import com.ontology.admin.permission.domain.model.shared.PermType;
 import com.ontology.admin.permission.domain.model.shared.PermissionId;
-import com.ontology.admin.permission.domain.model.shared.TenantId;
 import com.ontology.admin.permission.domain.service.Ports;
 
 import java.time.Instant;
@@ -45,11 +44,11 @@ public final class Permission extends AggregateRoot<PermissionId> {
     }
 
     /** A5：被菜单展示绑定的权限项不得删除，否则菜单派生会出现悬空绑定 */
-    public void markDeleted(TenantId callerTenantId, Ports.PermissionReferencePort referencePort) {
+    public void markDeleted(Ports.PermissionReferencePort referencePort) {
         if (deleted) {
             return;
         }
-        if (referencePort.isReferencedByMenu(permKey, callerTenantId)) {
+        if (referencePort.isReferencedByMenu(permKey)) {
             throw new DomainRuleViolation("A5",
                     "权限项仍被菜单展示绑定，禁止删除: " + permKey);
         }

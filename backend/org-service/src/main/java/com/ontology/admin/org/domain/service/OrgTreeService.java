@@ -16,9 +16,8 @@ import java.util.Set;
 /**
  * OrgTreeService —— 组织树移动领域服务（建模文档 §4 / **本体 A20** 不变量落点）。
  *
- * 【A20 根约束分层】组织树每租户唯一根：禁止 newParent=null、禁止根移动；
+ * 【A20 唯一根约束】组织树全局唯一根：禁止 newParent=null、禁止根移动；
  * 菜单树按 A20 允许多个顶级节点，二者不得复用同一根约束实现。
- * 跨租户仍归 A1、平台哨兵仍归 A15，均不改挂 A20。
  *
  * 「移动节点 = 改 parentId + 重算整棵子树 orgPath，单事务完成」是跨聚合不变量。
  * 单聚合无法改写兄弟聚合，因此编排权放领域服务（domain 层），不外放 application：
@@ -39,17 +38,15 @@ import java.util.Set;
 public final class OrgTreeService {
 
     private final OrgTreeCycleSpec cycleSpec;
-    private final OrgSameTenantSpec sameTenantSpec;
     /** 无状态纯计算领域服务：派生有效态的 R1 前置判定，不依赖仓储与框架 */
     private final OrgEffectiveStatusResolver effectiveStatusResolver = new OrgEffectiveStatusResolver();
 
-    public OrgTreeService(OrgTreeCycleSpec cycleSpec, OrgSameTenantSpec sameTenantSpec) {
+    public OrgTreeService(OrgTreeCycleSpec cycleSpec) {
         this.cycleSpec = Objects.requireNonNull(cycleSpec);
-        this.sameTenantSpec = Objects.requireNonNull(sameTenantSpec);
     }
 
     public OrgTreeService() {
-        this(new OrgTreeCycleSpec(), new OrgSameTenantSpec());
+        this(new OrgTreeCycleSpec());
     }
 
     /**
@@ -65,7 +62,7 @@ public final class OrgTreeService {
      * 移动子树（V2.4 重载，本体 A7 / A20 节点合法性 / R1）。
      *
      * @param moving             被移动节点（禁止为根节点；组织树有且仅有一个根）
-     * @param newParent          新父节点（必须同租户、且不在 moving 子树内）
+     * @param newParent          新父节点（且不在 moving 子树内）
      * @param subtree            moving 的所有后代（由仓储 findSubtreeByPath(subtreeLikePrefix) 取出，不含 moving 自身）
      * @param newParentEffective 目标父节点沿祖先链 AND 派生的有效状态；
      *                           传 null 表示不启用 R1 判定（等价于 4 参签名）
@@ -91,14 +88,9 @@ public final class OrgTreeService {
 
         if (moving.isRoot()) {
             throw new DomainRuleViolation("A20",
-                    "租户根组织不得移动（组织树有且仅有一个根）: " + moving.id().value());
-        }
-        if (moving.isPlatformSentinel() || newParent.isPlatformSentinel()) {
-            throw new DomainRuleViolation("A15",
-                    "平台哨兵组织不参与租户树移动");
+                    "根组织不得移动（组织树有且仅有一个根）: " + moving.id().value());
         }
         cycleSpec.assertNoCycle(moving, newParent);
-        sameTenantSpec.assertSameTenant(moving, newParent);
 
         // V2.4 / A20 / R1：仅当显式提供派生有效态时执行只读前置判定
         if (newParentEffective != null) {
@@ -111,10 +103,6 @@ public final class OrgTreeService {
                 throw new DomainRuleViolation("A20",
                         "子树节点不属于被移动节点，拒绝重算: " + d.id().value()
                                 + " path=" + d.orgPath().value());
-            }
-            if (!d.tenantId().value().equals(moving.tenantId().value())) {
-                throw new DomainRuleViolation("A1",
-                        "子树节点跨租户，拒绝重算: " + d.id().value());
             }
         }
 

@@ -3,7 +3,7 @@
  *
  * <p>错误响应体 {status, axiom, message} 与前端 client.ts 的 ApiError 对齐；
  * 状态码口径复用 common-domain/DomainErrorMapping（C10）：
- * 401=A2/A14，403=A1/A15/A16/A17，409=A11/A13/A20/A21，其余 400。</p>
+ * 401=A2/A14，403=A16/A17，409=A11/A13/A20，其余 400（A1/A15/A21 于 V3.0 退役）。</p>
  *
  * <p>本版仅暴露查询（读写分离）；命令侧按 C18/C19 接生产适配器后再开放。</p>
  */
@@ -39,7 +39,7 @@ public class QueryController {
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        return Map.of("status", "UP", "ontology", "V2.8", "mode", "C14-readonly-demo");
+        return Map.of("status", "UP", "ontology", "V3.0", "mode", "C14-readonly-demo");
     }
 
     // --- 字典上下文（A9：受控枚举唯一下拉来源） ---
@@ -94,12 +94,6 @@ public class QueryController {
 
     @GetMapping("/menus")
     public List<OntologyDtos.Menu> menus() { return query.menus(); }
-
-    @GetMapping("/tenants")
-    public List<OntologyDtos.Tenant> tenants() { return query.tenants(); }
-
-    @GetMapping("/packages")
-    public List<OntologyDtos.Package> packages() { return query.packages(); }
 
     @GetMapping("/files")
     public List<OntologyDtos.FileResource> files() { return query.files(); }

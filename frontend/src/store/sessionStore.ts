@@ -20,8 +20,6 @@ interface SessionState {
   can: (permKey: string) => boolean;
   /** A17：仅审计管理员可读审计日志 */
   canReadAudit: () => boolean;
-  /** A15：平台域会话不得访问真实租户业务数据 */
-  isPlatformDomain: () => boolean;
 }
 
 export const useSessionStore = create<SessionState>((set, get) => ({
@@ -41,8 +39,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   canReadAudit: () => get().session?.activeDuty === 'AUDIT_ADMIN',
-
-  isPlatformDomain: () => get().session?.activeTenantId === 'PLATFORM',
 }));
 
 /** 应用启动时装载一次会话（演示默认以系统管理员进入） */

@@ -11,7 +11,6 @@ import com.ontology.admin.org.domain.model.Organization;
  *
  * 【V2.3 公理归位】本体已补 A20（单父 / 无环 / 唯一根 / 物化路径完整性），
  * 本规约 4 处判定统一携带 A20；原「暂归 A5、待 V2.1 补号」的历史注释删除。
- * 边界：同租户校验仍归 A1，平台哨兵仍归 A15，本规约不覆盖。
  */
 public final class OrgTreeCycleSpec {
 

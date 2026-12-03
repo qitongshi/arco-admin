@@ -1,4 +1,4 @@
-/** 角色管理：按 dutyScope 分组，三员角色 builtIn 不参与常规角色列表（风险第 4 条） */
+/** 角色管理：三员角色 builtIn=true 不参与常规角色列表（风险第 4 条） */
 import { useEffect, useMemo, useState } from 'react';
 import { Table, Tabs, Space, Tag, Button, Drawer, Descriptions, Checkbox, Message, Modal } from '@arco-design/web-react';
 import { IconPlus } from '@arco-design/web-react/icon';
@@ -7,7 +7,7 @@ import { PageContainer } from '@/components/PageContainer';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
-import { PLATFORM_TENANT_ID } from '@/types/ontology';
+import { DICT_COMMON_STATUS } from '@/types/ontology';
 import type { Role, Permission as Perm } from '@/types/ontology';
 
 const SYS_DATA_SCOPE_DICT = 'sys_data_scope';
@@ -27,8 +27,7 @@ export default function RoleManage() {
   }, []);
 
   const normalRoles = useMemo(() => roles.filter((r) => !r.builtIn), [roles]);
-  const platformDuty = useMemo(() => roles.filter((r) => r.builtIn && r.dutyScope === 'PLATFORM'), [roles]);
-  const tenantDuty = useMemo(() => roles.filter((r) => r.builtIn && r.dutyScope === 'TENANT'), [roles]);
+  const dutyRoles = useMemo(() => roles.filter((r) => r.builtIn), [roles]);
 
   const columnsFor = (): TableProps<Role>['columns'] => [
     { title: 'roleId', dataIndex: 'roleId', width: 100 },
@@ -38,12 +37,8 @@ export default function RoleManage() {
       title: 'adminDutyType', dataIndex: 'adminDutyType', width: 140,
       render: (v: string | undefined) => v ? <StatusTag dictTypeCode={SYS_ADMIN_DUTY_DICT} value={v} /> : <Tag size="small">—</Tag>,
     },
-    {
-      title: 'dutyScope', dataIndex: 'dutyScope', width: 110,
-      render: (v: string | undefined) => v ? <Tag color={v === 'PLATFORM' ? 'purple' : 'arcoblue'}>{v}</Tag> : '—',
-    },
     { title: 'dataScope', dataIndex: 'dataScope', width: 140, render: (v: string) => <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={v} /> },
-    { title: 'status', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode="sys_tenant_status" value={v} /> },
+    { title: 'status', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={v} /> },
     {
       title: 'builtIn', dataIndex: 'builtIn', width: 90,
       render: (v: boolean) => v ? <Tag color="red">是 · 禁删</Tag> : <Tag>否</Tag>,
@@ -67,20 +62,19 @@ export default function RoleManage() {
 
   const tabs = [
     { key: 'normal', title: `常规角色 (${normalRoles.length})` },
-    { key: 'platform', title: `平台三员 (${platformDuty.length})` },
-    { key: 'tenant', title: `租户三员 (${tenantDuty.length})` },
+    { key: 'duty', title: `三员角色 (${dutyRoles.length})` },
   ];
 
-  const currentList = tab === 'normal' ? normalRoles : tab === 'platform' ? platformDuty : tenantDuty;
+  const currentList = tab === 'normal' ? normalRoles : dutyRoles;
 
   return (
     <PageContainer
       title="角色管理"
       subtitle="本体概念：Role（含三员角色）/ Permission / DataScopeRule"
-      axiomNote="A4-1：平台与租户各一套三员角色，均 builtIn=true；A7：内置角色禁止物理删除、不可改 roleKey；风险第 4 条要求前端按 dutyScope 分组且三员角色不进入常规角色列表；A6：dataScope 默认 SELF，禁止把 SELF 实现为主属组织。"
+      axiomNote="A4-1：三员角色均 builtIn=true；A7：内置角色禁止物理删除、不可改 roleKey；风险第 4 条要求三员角色不进入常规角色列表；A6：dataScope 默认 SELF，禁止把 SELF 实现为主属组织。"
       extra={
         <Permission permKey="system:role:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色将校验 A13 roleKey 租户内唯一')}>新增角色</Button>
+          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色将校验 A13 roleKey 全局唯一')}>新增角色</Button>
         </Permission>
       }
     >
@@ -89,7 +83,7 @@ export default function RoleManage() {
       </Tabs>
       <Table
         rowKey="roleId" columns={columnsFor()} data={currentList}
-        pagination={false} scroll={{ x: 1250 }} border={{ wrapper: true, cell: true }}
+        pagination={false} scroll={{ x: 1100 }} border={{ wrapper: true, cell: true }}
         style={{ marginTop: 12 }}
       />
 
@@ -99,11 +93,9 @@ export default function RoleManage() {
             { label: 'roleId', value: detail.roleId },
             { label: 'roleName', value: detail.roleName },
             { label: 'roleKey', value: detail.roleKey },
-            { label: 'tenantId', value: detail.tenantId === PLATFORM_TENANT_ID ? 'PLATFORM（平台域哨兵）' : detail.tenantId },
             { label: 'adminDutyType', value: detail.adminDutyType ?? '—' },
-            { label: 'dutyScope', value: detail.dutyScope ?? '—' },
             { label: 'dataScope', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
-            { label: 'status', value: <StatusTag dictTypeCode="sys_tenant_status" value={detail.status} /> },
+            { label: 'status', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
             { label: 'builtIn', value: detail.builtIn ? 'true（A7 禁删 / 不改 key）' : 'false' },
           ]} />
         )}

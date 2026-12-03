@@ -335,7 +335,7 @@ public final class DictDomainSmokeTest {
                 .findFirst().orElseThrow();
         check("细粒度事件 eventType 正确", "DictionaryItemEnabled".equals(fine.eventType()));
         check("细粒度事件载荷含 itemValue", "PENDING".equals(fine.payload().get("itemValue")));
-        check("细粒度事件平台级 tenantId 空串", "".equals(fine.tenantId()));
+        check("细粒度事件 identityId 空串", "".equals(fine.identityId()));
         DictionaryEvents.DictionaryChanged changed = evs.stream()
                 .filter(e -> e instanceof DictionaryEvents.DictionaryChanged)
                 .map(e -> (DictionaryEvents.DictionaryChanged) e)
@@ -405,7 +405,7 @@ public final class DictDomainSmokeTest {
         check("事件测试聚合含 4 条事件", events.size() == 4);
         for (DomainEvent e : events) {
             check("事件 aggregateType=DictionaryType", "DictionaryType".equals(e.aggregateType()));
-            check("平台级事件 tenantId 为空串", "".equals(e.tenantId()));
+            check("事件 identityId 为空串", "".equals(e.identityId()));
             check("事件 occurredAt 非空", e.occurredAt() != null);
             check("事件 payload 非空", !e.payload().isEmpty());
         }

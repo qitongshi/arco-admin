@@ -27,11 +27,10 @@ public final class AuthApiImpl implements AuthApi {
     public AuthDtos.LoginResponse login(AuthDtos.LoginRequest r) {
         try {
             Results.LoginResult res = useCases.login().execute(new Commands.LoginCommand(
-                    r.tenantCode(), r.account(), r.rawPassword(), r.requestedDuty(),
-                    r.loginType(), now()));
+                    r.account(), r.rawPassword(), r.requestedDuty(), r.loginType(), now()));
             // 刻意不映射 permKeys / passwordHash（A8 + 薄 token）
-            return new AuthDtos.LoginResponse(res.token(), res.sessionId(), res.tenantId(),
-                    res.activeDuty(), res.availableDuties(), res.availableTenantIds());
+            return new AuthDtos.LoginResponse(res.token(), res.sessionId(),
+                    res.activeDuty(), res.availableDuties());
         } catch (DomainRuleViolation e) {
             throw translate(e);
         }
@@ -41,21 +40,9 @@ public final class AuthApiImpl implements AuthApi {
     public AuthDtos.MemberResponse inviteMember(AuthDtos.InviteMemberRequest r) {
         try {
             Results.MemberResult res = useCases.inviteMember().execute(new Commands.InviteMemberCommand(
-                    r.tenantCode(), r.email(), r.mobile(), r.rawPassword(),
+                    r.email(), r.mobile(), r.rawPassword(),
                     r.username(), r.nickname(), r.orgId(), now()));
-            return new AuthDtos.MemberResponse(res.identityId(), res.userId(),
-                    res.tenantId(), res.orgId());
-        } catch (DomainRuleViolation e) {
-            throw translate(e);
-        }
-    }
-
-    @Override
-    public AuthDtos.SwitchResponse switchTenant(AuthDtos.SwitchTenantRequest r) {
-        try {
-            Results.SwitchResult res = useCases.switchTenant().execute(new Commands.SwitchTenantCommand(
-                    r.sessionId(), r.targetTenantId(), r.requestedDuty(), now()));
-            return toResponse(res);
+            return new AuthDtos.MemberResponse(res.identityId(), res.userId(), res.orgId());
         } catch (DomainRuleViolation e) {
             throw translate(e);
         }
@@ -76,7 +63,7 @@ public final class AuthApiImpl implements AuthApi {
     public AuthDtos.SessionAssertionResponse assertSession(AuthDtos.AssertSessionRequest r) {
         try {
             Results.SessionAssertionResult res = useCases.assertSession().execute(
-                    new Commands.AssertSessionCommand(r.sessionId(), r.accessedTenantId(), now()));
+                    new Commands.AssertSessionCommand(r.sessionId(), now()));
             return new AuthDtos.SessionAssertionResponse(res.sessionId(), res.refreshed(),
                     res.permVersion(), res.canReadAuditLog());
         } catch (DomainRuleViolation e) {
@@ -105,7 +92,7 @@ public final class AuthApiImpl implements AuthApi {
     }
 
     private static AuthDtos.SwitchResponse toResponse(Results.SwitchResult res) {
-        return new AuthDtos.SwitchResponse(res.sessionId(), res.tenantId(),
+        return new AuthDtos.SwitchResponse(res.sessionId(),
                 res.activeDuty(), res.canReadAuditLog());
     }
 

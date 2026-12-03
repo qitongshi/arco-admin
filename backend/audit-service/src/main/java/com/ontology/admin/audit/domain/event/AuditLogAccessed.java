@@ -44,7 +44,6 @@ import java.util.Objects;
  */
 public record AuditLogAccessed(
         String logId,
-        String tenantId,
         String identityId,
         String userId,
         String username,
@@ -53,13 +52,10 @@ public record AuditLogAccessed(
         SanitizedRequest request,
         String resultStatus,
         long costMs,
-        String dutyScope,
-        String targetTenantId,
         Instant occurredAt) {
 
     public AuditLogAccessed {
         Objects.requireNonNull(logId, "logId 不能为空");
-        Objects.requireNonNull(tenantId, "tenantId 不能为空");
         Objects.requireNonNull(identityId, "identityId 不能为空");
         Objects.requireNonNull(userId, "userId 不能为空");
         Objects.requireNonNull(username, "username 不能为空");
@@ -67,8 +63,6 @@ public record AuditLogAccessed(
         Objects.requireNonNull(operation, "operation 不能为空");
         Objects.requireNonNull(request, "request 不能为空");
         Objects.requireNonNull(resultStatus, "resultStatus 不能为空");
-        Objects.requireNonNull(dutyScope, "dutyScope 不能为空");
-        Objects.requireNonNull(targetTenantId, "targetTenantId 不能为空");
         Objects.requireNonNull(occurredAt, "occurredAt 不能为空");
     }
 }

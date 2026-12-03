@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
-/** Step 3 领域层冒烟测试：验证业务规则确实封装在聚合/规约内部，而非外移到 Service */
+/** 领域层冒烟测试：验证业务规则确实封装在聚合/规约内部，而非外移到 Service */
 public class DomainSmokeTest {
 
     static int passed = 0;
@@ -34,7 +34,7 @@ public class DomainSmokeTest {
     }
 
     public static void main(String[] args) {
-        System.out.println("=== 领域规则冒烟测试（本体 V2.0 / A1~A17）===\n");
+        System.out.println("=== 领域规则冒烟测试（本体 V3.0 单租户）===\n");
 
         // 端口桩实现（domain 不依赖框架，测试用内存桩即可）
         Ports.PasswordHasher hasher = new Ports.PasswordHasher() {
@@ -46,21 +46,14 @@ public class DomainSmokeTest {
             public boolean existsByMobile(Mobile m) { return false; }
         };
         Ports.UsernameUniquenessPort usernamePort = new Ports.UsernameUniquenessPort() {
-            public boolean existsInTenant(TenantId t, String u) { return false; }
-        };
-        Ports.OrgTenantPort orgPort = new Ports.OrgTenantPort() {
-            public boolean belongsToTenant(String orgId, TenantId t) { return true; }
-            public List<String> subtreeOrgIds(String p) { return List.of(); }
+            public boolean exists(String u) { return false; }
         };
         Ports.DutyAssignmentPort dutyPort = new Ports.DutyAssignmentPort() {
-            public List<ActiveDuty> dutiesOf(String identityId, String tenantId) {
-                if (TenantId.PLATFORM.equals(tenantId)) {
-                    return List.of(new ActiveDuty(DutyScope.PLATFORM, AdminDutyType.SYS_ADMIN, TenantId.platform()));
-                }
-                // 租户层已持有 SEC_ADMIN，再授予 AUDIT_ADMIN 即构成"未审批兼任"
-                return List.of(new ActiveDuty(DutyScope.TENANT, AdminDutyType.SEC_ADMIN, new TenantId(tenantId)));
+            public List<ActiveDuty> dutiesOf(String identityId) {
+                if ("id-1".equals(identityId)) return List.of(new ActiveDuty(AdminDutyType.SYS_ADMIN));
+                if ("id-9".equals(identityId)) return List.of(new ActiveDuty(AdminDutyType.AUDIT_ADMIN));
+                return List.of();
             }
-            public boolean isConcurrentDutyApproved(String i, String t) { return false; }
         };
 
         System.out.println("[1] UserIdentity 聚合：A13 注册约束 + A11 状态机 + A8 口令不外泄");
@@ -81,15 +74,12 @@ public class DomainSmokeTest {
         identity.disable();
         expectViolation("重复 disable 被状态机拒绝", "A11", identity::disable);
 
-        System.out.println("\n[2] User 聚合：A1 组织同租户 + A13 用户名唯一 + A11 锁定/解锁");
-        AuthSpecifications.UsernameUniqueInTenantSpec usernameSpec =
-                new AuthSpecifications.UsernameUniqueInTenantSpec(usernamePort);
-        AuthSpecifications.MemberOrgTenantMatchSpec orgSpec =
-                new AuthSpecifications.MemberOrgTenantMatchSpec(orgPort);
-        User user = User.joinTenant(new UserId("u-1"), new IdentityId("id-1"),
-                new TenantId("t-1"), "zhangsan", "张三", new OrgId("o-1"),
-                usernameSpec, orgSpec);
-        check("入住产生 MemberJoined", user.peekDomainEvents().get(0).eventType().equals("MemberJoined"));
+        System.out.println("\n[2] User 聚合：A13 用户名全局唯一 + A11 锁定/解锁");
+        AuthSpecifications.UsernameUniqueSpec usernameSpec =
+                new AuthSpecifications.UsernameUniqueSpec(usernamePort);
+        User user = User.createUser(new UserId("u-1"), new IdentityId("id-1"),
+                "zhangsan", "张三", new OrgId("o-1"), usernameSpec);
+        check("创建成员产生 MemberJoined", user.peekDomainEvents().get(0).eventType().equals("MemberJoined"));
         user.lock(Instant.now().plusSeconds(60));
         check("锁定后状态 LOCKED", user.status() == MemberStatus.LOCKED);
         expectViolation("锁定期间不可重复 lock", "A11",
@@ -97,22 +87,17 @@ public class DomainSmokeTest {
         user.unlock();
         check("解锁产生 UserUnlocked", user.peekDomainEvents().stream()
                 .anyMatch(e -> e.eventType().equals("UserUnlocked")));
-        expectViolation("平台域成员误用真实组织被拒", "A1", () -> User.joinTenant(
-                new UserId("u-2"), new IdentityId("id-2"), TenantId.platform(),
-                "admin", "平台管理员", new OrgId("o-1"), usernameSpec, orgSpec));
 
-        System.out.println("\n[3] DutySeparationSpec：A16 平台层静态互斥 / 租户层兼任需审批");
-        DutySeparationSpec dutySpec = new DutySeparationSpec(DutySeparationMatrix.platformDefault(), dutyPort);
-        expectViolation("平台层同自然人兼任 SEC_ADMIN 被拒", "A16",
-                () -> dutySpec.assertGrantAllowed("id-1", TenantId.PLATFORM,
-                        DutyScope.PLATFORM, AdminDutyType.SEC_ADMIN));
-        expectViolation("租户层未审批兼任被拒", "A16",
-                () -> dutySpec.assertGrantAllowed("id-1", "t-1",
-                        DutyScope.TENANT, AdminDutyType.AUDIT_ADMIN));
+        System.out.println("\n[3] DutySeparationSpec：A16 全局静态互斥");
+        DutySeparationSpec dutySpec = new DutySeparationSpec(DutySeparationMatrix.defaultMatrix(), dutyPort);
+        expectViolation("同自然人兼任 SEC_ADMIN 被拒", "A16",
+                () -> dutySpec.assertGrantAllowed("id-1", AdminDutyType.SEC_ADMIN));
+        check("同自然人持同一员不冲突", runs(() ->
+                dutySpec.assertGrantAllowed("id-1", AdminDutyType.SYS_ADMIN)));
 
         System.out.println("\n[4] SessionState 聚合：A14 薄 token / 权限撤销零延迟 / A17 审计独占");
         SessionState session = SessionState.issue(new SessionId("s-1"),
-                new IdentityId("id-1"), new TenantId("t-1"), new UserId("u-1"),
+                new IdentityId("id-1"), new UserId("u-1"),
                 null, Set.of(new PermKey("system:user:create")), 1L);
         check("初始会话有效", runs(() -> session.assertValid(1L)));
         expectViolation("permVersion 变更后旧会话被拒（权限撤销零延迟）", "A14",
@@ -124,74 +109,48 @@ public class DomainSmokeTest {
         session.invalidate();
         expectViolation("失效会话被拒", "A14", () -> session.assertValid(2L));
 
-        ActiveDuty auditDuty = new ActiveDuty(DutyScope.TENANT, AdminDutyType.AUDIT_ADMIN, new TenantId("t-1"));
+        ActiveDuty auditDuty = new ActiveDuty(AdminDutyType.AUDIT_ADMIN);
         SessionState auditSession = SessionState.issue(new SessionId("s-2"),
-                new IdentityId("id-9"), new TenantId("t-1"), new UserId("u-9"),
+                new IdentityId("id-9"), new UserId("u-9"),
                 auditDuty, Set.of(), 1L);
         check("审计管理员具备读权限（A17）", auditSession.canReadAuditLog());
 
-        System.out.println("\n[5] TenantId：A15 平台域隔离");
-        expectViolation("平台域访问真实租户数据被拒", "A15",
-                () -> TenantId.platform().assertAccessible(new TenantId("t-1")));
-        expectViolation("跨租户访问被拒", "A1",
-                () -> new TenantId("t-1").assertAccessible(new TenantId("t-2")));
-
-        System.out.println("\n[6] CallContext（C08 / 方案 A）：统一调用上下文是技术载体，不是本体概念");
-        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM");
+        System.out.println("\n[5] CallContext（C08 / 方案 A）：统一调用上下文是技术载体，不是本体概念");
+        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN");
         check("C08：identityId", "id-1".equals(full.identityId()));
         check("C08：userId", "u-1".equals(full.userId()));
         check("C08：username", "alice".equals(full.username()));
         check("C08：requesterDuty", "AUDIT_ADMIN".equals(full.requesterDuty()));
-        check("C08：dutyScope", "PLATFORM".equals(full.dutyScope()));
-        check("C08：requesterTenantId", "PLATFORM".equals(full.requesterTenantId()));
         check("C08：字段全 final（不可变）", allFieldsFinal(CallContext.class));
         check("C08：按值相等", full.equals(CallContext.of(
-                "id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM")));
+                "id-1", "u-1", "alice", "AUDIT_ADMIN")));
         check("C08：hashCode 一致", full.hashCode() == CallContext.of(
-                "id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM").hashCode());
-        check("C08：换租户即不等", !full.equals(CallContext.of(
-                "id-1", "u-1", "alice", "AUDIT_ADMIN", "TENANT", "t1")));
+                "id-1", "u-1", "alice", "AUDIT_ADMIN").hashCode());
+        check("C08：换 requesterDuty 即不等", !full.equals(CallContext.of(
+                "id-1", "u-1", "alice", "SYS_ADMIN")));
         check("C08：实现 ValueObject", full instanceof ValueObject);
         check("C08：不实现 DomainEvent（不进第 1~12 组事件总表）",
                 !DomainEvent.class.isAssignableFrom(CallContext.class));
-        check("C08：PLATFORM / TENANT 是字符串协议而非新枚举",
-                "PLATFORM".equals(CallContext.PLATFORM) && "TENANT".equals(CallContext.TENANT));
         check("C08：无集合 / Map 字段（零硬编码）", noCollectionFields(CallContext.class));
         check("C08：有会话态非系统触发", !full.isSystemTriggered());
 
-        // 子决策 2「规约单点判定」：构造期只做结构性自洽，不判业务值域 / 跨字段一致性
-        check("C08：构造期不判 dutyScope 值域（留给 A17 / A1 / A15 规约）", runs(() ->
-                CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "WEIRD", "t1")));
-        check("C08：构造期不判 scope↔requesterTenantId 一致性（规约单点判定）", runs(() ->
-                CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "t1")));
-
-        // 六字段逐一 null 拒绝
+        // 四字段逐一 null 拒绝
         check("C08：identityId null 拒绝", !runs(() ->
-                CallContext.of(null, "u", "a", "D", "PLATFORM", "PLATFORM")));
+                CallContext.of(null, "u", "a", "D")));
         check("C08：userId null 拒绝", !runs(() ->
-                CallContext.of("id", null, "a", "D", "PLATFORM", "PLATFORM")));
+                CallContext.of("id", null, "a", "D")));
         check("C08：username null 拒绝", !runs(() ->
-                CallContext.of("id", "u", null, "D", "PLATFORM", "PLATFORM")));
+                CallContext.of("id", "u", null, "D")));
         check("C08：requesterDuty null 拒绝", !runs(() ->
-                CallContext.of("id", "u", "a", null, "PLATFORM", "PLATFORM")));
-        check("C08：dutyScope null 拒绝", !runs(() ->
-                CallContext.of("id", "u", "a", "D", null, "PLATFORM")));
-        check("C08：requesterTenantId null 拒绝", !runs(() ->
-                CallContext.of("id", "u", "a", "D", "PLATFORM", null)));
+                CallContext.of("id", "u", "a", null)));
 
-        // 无会话态：复用 V2.1 / V2.2 已登记的空串口径，不新增枚举 / 哨兵 / 异常码
-        CallContext sys = CallContext.forSystemOperation("TENANT", "t-7788");
+        // 无会话态：系统 / 定时 / 批量 / 事件重放 / Saga 补偿
+        CallContext sys = CallContext.forSystemOperation();
         check("C08：系统态身份三字段空串", "".equals(sys.identityId())
                 && "".equals(sys.userId()) && "".equals(sys.username()));
         check("C08：系统态 requesterDuty 空串", "".equals(sys.requesterDuty()));
         check("C08：系统态 isSystemTriggered", sys.isSystemTriggered());
-        check("C08：系统态作用域显式指定", "TENANT".equals(sys.dutyScope()));
-        check("C08：系统态目标租户显式指定（C04 错配闭环）", "t-7788".equals(sys.requesterTenantId()));
         check("C08：系统态与有会话态不等", !sys.equals(full));
-        check("C08：系统态 dutyScope null 也拒绝", !runs(() ->
-                CallContext.forSystemOperation(null, "t1")));
-        check("C08：系统态 requesterTenantId null 也拒绝", !runs(() ->
-                CallContext.forSystemOperation("TENANT", null)));
 
         System.out.println("\n=== 全部通过：" + passed + " 项断言 ===");
     }

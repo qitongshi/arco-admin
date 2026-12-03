@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.8.0-SNAPSHOT</version>
+    <version>3.0.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>file-service</artifactId>
@@ -14,10 +14,9 @@
   <description>
     本阶段只交付 domain 层：FileResource 聚合根（本体 §3 八个属性 + A12 逻辑删除 deleted 标记）、
     FileId / StorageKey / MimeType / FileSize 值对象、FileUploaded / FileDeleted 领域事件、
-    4 个规约（A12 类型白名单、A12 大小上限、A15 平台域隔离、A1 storageKey 租户前缀）与仓储契约。
-    【D 组开工口径（裁决 A 复用）】MIME 白名单、文件大小上限 / 配额键名 / Tenant 快照、
-    storageKey 租户前缀格式三处运维级取值不进本体、不硬编码，
-    由 Ports 的 3 个策略端口注入，具体值留 Step 4 配置化。
+    2 个规约（A12 类型白名单、A12 大小上限）与仓储契约。
+    【D 组开工口径（裁决 A 复用）】MIME 白名单、文件大小上限 / 配额键名两处运维级取值不进本体、不硬编码，
+    由 Ports 的 2 个策略端口注入，具体值留 Step 4 配置化。
     只依赖 common-domain，零框架依赖、零跨上下文编译依赖（ACL 用字符串协议）。
   </description>
 

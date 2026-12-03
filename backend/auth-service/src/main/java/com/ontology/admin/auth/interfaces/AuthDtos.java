@@ -17,7 +17,6 @@ public final class AuthDtos {
     private AuthDtos() {}
 
     public record LoginRequest(
-            String tenantCode,
             String account,
             String rawPassword,
             AdminDutyType requestedDuty,
@@ -27,14 +26,11 @@ public final class AuthDtos {
     public record LoginResponse(
             String token,
             String sessionId,
-            String tenantId,
             String activeDuty,
-            List<String> availableDuties,
-            List<String> availableTenantIds
+            List<String> availableDuties
     ) {}
 
     public record InviteMemberRequest(
-            String tenantCode,
             String email,
             String mobile,
             String rawPassword,
@@ -44,24 +40,20 @@ public final class AuthDtos {
     ) {}
 
     public record MemberResponse(
-            String identityId, String userId, String tenantId, String orgId
-    ) {}
-
-    public record SwitchTenantRequest(
-            String sessionId, String targetTenantId, AdminDutyType requestedDuty
+            String identityId, String userId, String orgId
     ) {}
 
     public record SwitchDutyRequest(String sessionId, AdminDutyType targetDuty) {}
 
     /** 网关内部复核入参，不暴露为对外路由 */
-    public record AssertSessionRequest(String sessionId, String accessedTenantId) {}
+    public record AssertSessionRequest(String sessionId) {}
 
     public record SessionAssertionResponse(
             String sessionId, boolean refreshed, long permVersion, boolean canReadAuditLog
     ) {}
 
     public record SwitchResponse(
-            String sessionId, String tenantId, String activeDuty, boolean canReadAuditLog
+            String sessionId, String activeDuty, boolean canReadAuditLog
     ) {}
 
     public record CommandResponse(boolean ok) {}

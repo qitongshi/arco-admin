@@ -8,7 +8,7 @@
 set -u
 
 PORT="${PORT:-3000}"
-JAR="/workspace/backend/runtime-service/target/runtime-service-2.8.0-SNAPSHOT.jar"
+JAR="/workspace/backend/runtime-service/target/runtime-service-3.0.0-SNAPSHOT.jar"
 
 cd /workspace/frontend || exit 1
 PORT="$PORT" node serve.mjs &

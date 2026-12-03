@@ -50,9 +50,9 @@
 | GET | `/session/current?duty=` | SessionView | **A2** 服务端会话投影 |
 | POST | `/session/switch?duty=` | SessionView（permVersion+1） | **A16** 换发会话 |
 | GET | `/users` `/identities` `/organizations` `/roles` | 本体投影数组 | A1 / A7 / A4-1 |
-| GET | `/permissions` `/menus` `/tenants` `/packages` | 本体投影数组 | **A5** permKey 仅展示绑定 |
-| GET | `/files` `/configs` `/login-logs` | 本体投影数组 | **A23** 款 1 / **C04** 无 tenantId |
-| GET | `/operation-logs`（头 `X-Active-Duty`） | OperationLog[] | **A17** 非 AUDIT_ADMIN → 403；**A15** 平台审计员仅读 PLATFORM 域；**A23** -1 哨兵原样返回 |
+| GET | `/permissions` `/menus` | 本体投影数组 | **A5** permKey 仅展示绑定 |
+| GET | `/files` `/configs` `/login-logs` | 本体投影数组 | **A23** 款 1（V3.0 单租户，无租户字段） |
+| GET | `/operation-logs`（头 `X-Active-Duty`） | OperationLog[] | **A17** 非 AUDIT_ADMIN → 403（全局可读）；**A23** -1 哨兵原样返回 |
 
 服务端 A17 兜底是本次新增的关键点：前端隐藏菜单只是 UX，直接调 API 也拿不到审计明细。
 
@@ -70,11 +70,11 @@
 
 - 后端：`mvn -q -DskipTests clean install` 通过；fat jar 20 MB；19 个端点逐一验证。
 - 接口：health / users(6) / identities(6) / organizations(7) / roles(9) / permissions(22) /
-  menus(13) / tenants(4) / packages(4) / files(4) / configs(5) / login-logs(2) 全 200；
+  menus(11) / files(3) / configs(5) / login-logs(2) 全 200；
   dict/items?code=sys_member_status → 3 项；biz_industry 过滤掉 DISABLED 的 EDUCATION（**A19**）。
 - 会话：`duty=SEC_ADMIN` 返回该身份；POST switch → `AUDIT_ADMIN` 且 permVersion 3→4（**A16**）。
 - 审计：无头 / `SYS_ADMIN` → **403 `{axiom:"A17"}`**；`AUDIT_ADMIN` → 200 且仅 1 条
-  `tenantId=PLATFORM`（**A15** 平台哨兵域隔离）。
+  三条会话均无租户字段（V3.0 单租户）。
 - 链路：Vite proxy 与 `serve.mjs` 两条代理路径均实测 200/403 正确。
 - 前端：`pnpm typecheck` 零错误；`pnpm build` 通过（1207 模块，mock 数据被 tree-shake）。
 - 修复记录：Spring MVC 参数名解析失败（500）→ POM 开 `-parameters` + Controller 显式
@@ -86,7 +86,7 @@
    （含 `/api/*` 反向代理），覆盖同一分享链接。公网验证通过：页面 200 HTML；`/api/v1/health`
    返回 `{"status":"UP","mode":"C14-readonly-demo","ontology":"V2.8"}`；`/api/v1/users` 返回 6 条
    真实 JSON；`/api/v1/operation-logs` 无头/非审计员返回 403 A17，`AUDIT_ADMIN` 返回 1 条
-   `tenantId=PLATFORM` 日志；字典 `biz_industry` 仅返回 ENABLED 项。分享链接带 `sharecode`
+   全局审计日志；字典 `biz_industry` 仅返回 ENABLED 项。分享链接带 `sharecode`
    访问凭据，属链接组成部分，不写入仓库文档。
 2. demo 数据源是 JSON 快照：重启后端会丢失演示中的任何内存变更；本版本就没有写接口，
    因此无状态丢失风险。
@@ -94,6 +94,6 @@
    作为单入口，同时拉起 `node serve.mjs` 与 Java `runtime-service`；后端崩溃由脚本内监控循环
    3 秒自动拉起，沙箱恢复时平台重建主 app 会重新执行该脚本。已实测杀掉 Java 进程后自动换新 PID
    并恢复 health 200。生产部署仍需 systemd / 容器编排常驻，并经 Gateway 暴露统一入口（C19）。
-4. 本版是**前后端链路贯通验证**，不是生产可用系统：无事务、无 Outbox、无多租户运行时隔离
+4. 本版是**前后端链路贯通验证**，不是生产可用系统：无事务、无 Outbox、无租户隔离（V3.0 单租户）
    （C09 兜底仍待 MyBatis-Plus 仓储落地）、无 Sentinel 流控与 Seata 补偿。
 5. 本体仍 V2.8，未新增概念 / 字段 / 枚举 / 公理号，A24 保持空缺。

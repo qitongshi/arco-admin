@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.8.0-SNAPSHOT</version>
+    <version>3.0.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>config-service</artifactId>
@@ -14,7 +14,7 @@
   <description>
     本阶段只交付 domain 层：SystemConfig 聚合根（本体 §3 六个属性，不新增 tenantId）、
     ConfigKey / TypedValue / ConfigScope 值对象、ConfigChanged 领域事件、
-    4 个规约（A10 类型匹配、A10 覆盖顺序、A15 平台域隔离、A16 矩阵禁令）与仓储契约。
+    3 个规约（A10 类型匹配、A10 覆盖顺序、A16 矩阵禁令）与仓储契约。
     【D 组开工口径（裁决 A）】configKey 取值集合 / 命名规范 / 是否允许运行时新增、
     以及运维级配置值，一律不进本体、不硬编码，由 ConfigKeyCatalogPort 注入策略，
     具体值留 Step 4 配置化。只依赖 common-domain，零框架依赖、零跨上下文编译依赖。

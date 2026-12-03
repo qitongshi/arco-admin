@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * 实体 ID 基类（不可变值对象）。
- * 所有 ID 与本体属性命名同源：identityId / tenantId / orgId / userId / permKey。
+ * 所有 ID 与本体属性命名同源：identityId / orgId / userId / permKey。
  */
 public abstract class EntityId implements ValueObject {
 

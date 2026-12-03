@@ -14,7 +14,7 @@ import java.util.Objects;
 /**
  * OperationLog 聚合根（本体 §3 / 建模 §7，append-only）。
  *
- * 【属性严格同源本体 §3，一个不多】logId（基类）、tenantId（**可空**，平台级操作）、
+ * 【属性严格同源本体 §3，一个不多】logId（基类）、
  * identityId、userId / username、module / operation、request（收敛本体
  * requestUri / httpMethod / requestParams（脱敏）为 {@link SanitizedRequest}）、
  * resultStatus、errorMsg（截断 2000）、costMs、occurredAt。
@@ -25,8 +25,7 @@ import java.util.Objects;
  *    不得参与耗时聚合 / P99 / 排序 / 告警阈值计算（Step 4 报表侧须先过滤）；`0` 为真实瞬时，
  *    `< -1` 按 A8 拒绝。校验唯一落点是本类私有构造，`create` / `restore` / `appendFromAccess`
  *    三条入口共用，`AuditLogAccessed` 终止型事实不重复校验；
- *  - A17：审计员读日志本身也入日志 —— 由 {@link #appendFromAccess(AuditLogAccessed)} 承接；
- *  - A15 / A1：tenantId 可空表示平台级，真实租户操作带归属租户，由查询侧做隔离。
+ *  - A17：审计员读日志本身也入日志 —— 由 {@link #appendFromAccess(AuditLogAccessed)} 承接。
  *
  * 【A8 脱敏是结构性保证，不靠调用方自觉】两个写入工厂只接受 {@link RawRequest}
  * 原始载荷 + {@link SanitizationSpec}，内部转换为 {@link SanitizedRequest}；
@@ -44,7 +43,6 @@ public final class OperationLog extends AggregateRoot<LogId> {
     /** 本体 §3 明确「errorMsg（截断 2000）」 */
     private static final int ERROR_MSG_MAX = 2000;
 
-    private final String tenantId;          // 可空：平台级操作日志
     private final String identityId;
     private final String userId;
     private final String username;
@@ -56,12 +54,11 @@ public final class OperationLog extends AggregateRoot<LogId> {
     private final long costMs;
     private final Instant occurredAt;
 
-    private OperationLog(LogId id, String tenantId, String identityId, String userId,
+    private OperationLog(LogId id, String identityId, String userId,
                          String username, String module, String operation,
                          SanitizedRequest request, String resultStatus, String errorMsg,
                          long costMs, Instant occurredAt) {
         super(id);
-        this.tenantId = tenantId;           // 本体明确可空，不 requireText
         this.identityId = requireText(identityId, "identityId", "A8");
         this.userId = requireText(userId, "userId", "A8");
         this.username = requireText(username, "username", "A8");
@@ -81,13 +78,13 @@ public final class OperationLog extends AggregateRoot<LogId> {
      * 不产生任何领域事件（append-only 终止型记录）。
      */
     public static OperationLog create(
-            LogId id, String tenantId, String identityId, String userId, String username,
+            LogId id, String identityId, String userId, String username,
             String module, String operation, RawRequest raw,
             String resultStatus, String errorMsg, long costMs,
             SanitizationSpec spec, Instant occurredAt) {
         Objects.requireNonNull(id, "logId 不能为空");
         Objects.requireNonNull(spec, "SanitizationSpec 不能为空");
-        return new OperationLog(id, tenantId, identityId, userId, username,
+        return new OperationLog(id, identityId, userId, username,
                 module, operation, spec.sanitize(raw), resultStatus, errorMsg, costMs, occurredAt);
     }
 
@@ -101,7 +98,7 @@ public final class OperationLog extends AggregateRoot<LogId> {
     public static OperationLog appendFromAccess(AuditLogAccessed fact) {
         Objects.requireNonNull(fact, "AuditLogAccessed 不能为空");
         return new OperationLog(
-                new LogId(fact.logId()), fact.tenantId(), fact.identityId(),
+                new LogId(fact.logId()), fact.identityId(),
                 fact.userId(), fact.username(), fact.module(), fact.operation(),
                 fact.request(), fact.resultStatus(), "", fact.costMs(), fact.occurredAt());
     }
@@ -111,10 +108,10 @@ public final class OperationLog extends AggregateRoot<LogId> {
      * 静态方法，不属于变更方法（见 {@code AppendOnlySpec.assertImmutableAggregate}）。
      */
     public static OperationLog restore(
-            LogId id, String tenantId, String identityId, String userId, String username,
+            LogId id, String identityId, String userId, String username,
             String module, String operation, SanitizedRequest request, String resultStatus,
             String errorMsg, long costMs, Instant occurredAt, long version) {
-        OperationLog log = new OperationLog(id, tenantId, identityId, userId, username,
+        OperationLog log = new OperationLog(id, identityId, userId, username,
                 module, operation, request, resultStatus, errorMsg, costMs, occurredAt);
         log.restoreVersion(version);
         return log;
@@ -137,8 +134,8 @@ public final class OperationLog extends AggregateRoot<LogId> {
 
     /**
      * 【A23 款 2 / V2.7】`costMs` 值域校验：合法值 = `{-1} ∪ [0,+∞)`。
-     * `-1` 是未知 / 未采集哨兵（沿用本体既有 `PLATFORM` 哨兵风格），`0` 是真实瞬时耗时，
-     * 二者语义可区分；`< -1` 为非法值。异常码仍报 A8，不新增异常码
+     * `-1` 是未知 / 未采集哨兵，`0` 是真实瞬时耗时，二者语义可区分；`< -1` 为非法值。
+     * 异常码仍报 A8，不新增异常码
      * （C10「DomainRuleViolation → HTTP 统一映射表」尚未裁决，不得引入需映射的新编号）。
      */
     private static long requireValidCostMs(long v) {
@@ -151,7 +148,6 @@ public final class OperationLog extends AggregateRoot<LogId> {
 
     // ---------- 只读访问 ----------
 
-    public String tenantId() { return tenantId; }
     public String identityId() { return identityId; }
     public String userId() { return userId; }
     public String username() { return username; }

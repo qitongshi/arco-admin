@@ -8,16 +8,13 @@ package com.ontology.admin.auth.interfaces;
  */
 public interface AuthApi {
 
-    /** POST /api/auth/login —— 登录三段式；响应不返回 permKeys */
+    /** POST /api/auth/login —— 登录；响应不返回 permKeys */
     AuthDtos.LoginResponse login(AuthDtos.LoginRequest request);
 
     /** POST /api/auth/members/invite —— 邀请入住（同库本地事务） */
     AuthDtos.MemberResponse inviteMember(AuthDtos.InviteMemberRequest request);
 
-    /** POST /api/auth/sessions/switch-tenant */
-    AuthDtos.SwitchResponse switchTenant(AuthDtos.SwitchTenantRequest request);
-
-    /** POST /api/auth/sessions/switch-duty —— 租户层履职切换，平台层禁用 */
+    /** POST /api/auth/sessions/switch-duty —— 履职身份切换 */
     AuthDtos.SwitchResponse switchDuty(AuthDtos.SwitchDutyRequest request);
 
     /**

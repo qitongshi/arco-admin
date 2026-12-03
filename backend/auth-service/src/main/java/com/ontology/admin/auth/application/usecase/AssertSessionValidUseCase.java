@@ -7,7 +7,6 @@ import com.ontology.admin.auth.domain.model.identity.UserIdentity;
 import com.ontology.admin.auth.domain.model.member.User;
 import com.ontology.admin.auth.domain.model.session.SessionState;
 import com.ontology.admin.auth.domain.model.shared.PermKey;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.service.SessionValiditySpec;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 
@@ -17,8 +16,8 @@ import java.util.Set;
 /**
  * AssertSessionValidUseCase —— A14「每次请求」会话持续有效性复核。
  *
- * 由 Step 4 的 Gateway 全局过滤器在路由前调用，五项复核：
- *   identity 状态 / 成员状态 / 租户状态 / 平台域隔离 / permVersion。
+ * 由 Step 4 的 Gateway 全局过滤器在路由前调用，三项复核：
+ *   identity 状态 / 成员状态 / permVersion。
  *
  * permVersion 不一致时不直接拒绝，而是**重算后放行**（懒失效）：
  * 重新向 Permission 上下文拉权限并集 → refreshPermissions → 再执行规约校验。
@@ -38,24 +37,18 @@ public final class AssertSessionValidUseCase {
 
         UserIdentity identity = d.identityRepo().findById(session.identityId())
                 .orElseThrow(() -> new DomainRuleViolation("A14", "自然人身份不存在，会话失效"));
-        User user = d.userRepo().findByTenantAndId(session.activeTenantId(), session.userId())
+        User user = d.userRepo().findByIdentityId(session.identityId())
                 .orElseThrow(() -> new DomainRuleViolation("A14", "成员关系已失效，会话失效"));
 
-        TenantId accessed = cmd.accessedTenantId() == null
-                ? session.activeTenantId() : new TenantId(cmd.accessedTenantId());
-        // A1 跨租户 / A15 平台域越权，都收敛在这一处断言
-        session.activeTenantId().assertAccessible(accessed);
-
-        long current = d.versionPort().current(session.activeTenantId());
-        boolean stale = d.versionPort().isStale(session.activeTenantId(), session.permVersion());
+        long current = d.versionPort().current();
+        boolean stale = d.versionPort().isStale(session.permVersion());
         if (stale) {
-            Set<PermKey> fresh = d.materializer().collectPermissions(user.id(), session.activeTenantId());
+            Set<PermKey> fresh = d.materializer().collectPermissions(user.id());
             session.refreshPermissions(fresh, current);
         }
 
         d.validitySpec().assertValid(new SessionValiditySpec.SessionSnapshot(
-                identity.identityStatus(), user.status(), user.lockedUntil(),
-                session.activeTenantId(), accessed, current));
+                identity.identityStatus(), user.status(), user.lockedUntil(), current));
         session.assertValid(current);
 
         if (stale) {

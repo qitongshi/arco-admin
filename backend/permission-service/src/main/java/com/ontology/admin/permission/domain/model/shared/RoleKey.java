@@ -5,7 +5,7 @@ import com.ontology.admin.common.domain.ValueObject;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** roleKey —— 角色标识值对象（本体 Role.roleKey，租户内唯一）。 */
+/** roleKey —— 角色标识值对象（本体 Role.roleKey，全局唯一）。 */
 public final class RoleKey implements ValueObject {
 
     private static final Pattern PATTERN = Pattern.compile("[a-z][a-z0-9_]{1,63}");

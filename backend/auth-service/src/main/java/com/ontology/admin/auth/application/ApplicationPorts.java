@@ -27,7 +27,7 @@ public final class ApplicationPorts {
 
     /**
      * 薄 token 签发（A2 / A14 / 裁决 3/5）。
-     * 契约：token 只允许携带 sessionId / identityId / activeTenantId / userId；
+     * 契约：token 只允许携带 sessionId / identityId / userId；
      * 严禁携带 permKeys / activeDuty / passwordHash / 任何角色信息。
      * Step 4 换 JWT 时必须保持同一契约，否则权限撤销零延迟立即失效。
      */

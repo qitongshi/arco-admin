@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.8.0-SNAPSHOT</version>
+    <version>3.0.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>audit-service</artifactId>
@@ -21,7 +21,7 @@
     不引入本体无据的 source / isSelfAccess 判别字段；本体零改动。
     【裁决 1 复用】脱敏字段清单与规则属运维级取值，由 SanitizationPolicyPort 注入，
     具体值留 Step 4 配置化，不进本体、不硬编码。
-    A17 的 requesterDuty / dutyScope 来源（A16 identityIdOf 映射）属 C 组，
+    A17 的 requesterDuty 来源（A16 identityIdOf 映射）属 C 组，
     由 application 传入 AuditReadContext，本轮不提前裁决。
     只依赖 common-domain，零框架依赖、零跨上下文编译依赖（ACL 用字符串协议）。
   </description>

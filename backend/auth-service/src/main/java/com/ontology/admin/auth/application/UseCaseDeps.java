@@ -6,7 +6,6 @@ import com.ontology.admin.auth.domain.service.CredentialVerifier;
 import com.ontology.admin.auth.domain.service.DutySeparationSpec;
 import com.ontology.admin.auth.domain.service.Ports;
 import com.ontology.admin.auth.domain.service.SessionValiditySpec;
-import com.ontology.admin.auth.domain.service.TenantSelector;
 import com.ontology.admin.auth.domain.specification.AuthSpecifications;
 import com.ontology.admin.common.domain.IdGenerator;
 import com.ontology.admin.common.domain.OutboxPublisher;
@@ -26,14 +25,11 @@ public record UseCaseDeps(
         AuthRepositories.SessionStateRepository sessionRepo,
         CredentialVerifier verifier,
         SessionValiditySpec validitySpec,
-        TenantSelector tenantSelector,
         DutySeparationSpec dutySpec,
-        Ports.TenantStatusPort tenantStatusPort,
         Ports.PermissionVersionPort versionPort,
         SessionMaterializer materializer,
         AuthSpecifications.IdentityContactUniqueSpec contactSpec,
-        AuthSpecifications.UsernameUniqueInTenantSpec usernameSpec,
-        AuthSpecifications.MemberOrgTenantMatchSpec orgSpec,
+        AuthSpecifications.UsernameUniqueSpec usernameSpec,
         ApplicationPorts.TransactionRunner tx,
         ApplicationPorts.TokenIssuer tokenIssuer,
         ApplicationPorts.LoginFailureRecorder failureRecorder,
@@ -47,14 +43,11 @@ public record UseCaseDeps(
         Objects.requireNonNull(sessionRepo, "sessionRepo");
         Objects.requireNonNull(verifier, "verifier");
         Objects.requireNonNull(validitySpec, "validitySpec");
-        Objects.requireNonNull(tenantSelector, "tenantSelector");
         Objects.requireNonNull(dutySpec, "dutySpec");
-        Objects.requireNonNull(tenantStatusPort, "tenantStatusPort");
         Objects.requireNonNull(versionPort, "versionPort");
         Objects.requireNonNull(materializer, "materializer");
         Objects.requireNonNull(contactSpec, "contactSpec");
         Objects.requireNonNull(usernameSpec, "usernameSpec");
-        Objects.requireNonNull(orgSpec, "orgSpec");
         Objects.requireNonNull(tx, "tx");
         Objects.requireNonNull(tokenIssuer, "tokenIssuer");
         Objects.requireNonNull(failureRecorder, "failureRecorder");

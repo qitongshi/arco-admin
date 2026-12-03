@@ -1,7 +1,7 @@
 /** 工作台：展示本体驱动设计的项目概览与当前会话权限 */
 import { useEffect, useState } from 'react';
 import { Card, Grid, Statistic, Typography, Tag, Space, Descriptions, Divider, List } from '@arco-design/web-react';
-import { IconUser, IconUserGroup, IconMenu, IconHome, IconBook, IconFile, IconSettings } from '@arco-design/web-react/icon';
+import { IconUser, IconUserGroup, IconMenu, IconBook, IconFile, IconSettings } from '@arco-design/web-react/icon';
 import { PageContainer } from '@/components/PageContainer';
 import { queryApi } from '@/api/client';
 import { useSessionStore } from '@/store/sessionStore';
@@ -10,25 +10,23 @@ const { Row, Col } = Grid;
 const { Title, Paragraph, Text } = Typography;
 
 interface Counts {
-  users: number; roles: number; menus: number; tenants: number; dicts: number; files: number;
+  users: number; roles: number; menus: number; dicts: number; files: number;
 }
 
 export default function Dashboard() {
   const session = useSessionStore((s) => s.session);
   const can = useSessionStore((s) => s.can);
-  const [counts, setCounts] = useState<Counts>({ users: 0, roles: 0, menus: 0, tenants: 0, dicts: 0, files: 0 });
+  const [counts, setCounts] = useState<Counts>({ users: 0, roles: 0, menus: 0, dicts: 0, files: 0 });
 
   useEffect(() => {
     void Promise.all([
-      queryApi.users(), queryApi.roles(), queryApi.menus(),
-      queryApi.tenants(), queryApi.systemConfigs(), queryApi.files(),
-    ]).then(([u, r, m, t, , f]) => {
-      setCounts({ users: u.length, roles: r.length, menus: m.length, tenants: t.length, dicts: 10, files: f.length });
+      queryApi.users(), queryApi.roles(), queryApi.menus(), queryApi.files(),
+    ]).then(([u, r, m, f]) => {
+      setCounts({ users: u.length, roles: r.length, menus: m.length, dicts: 10, files: f.length });
     });
   }, []);
 
   const stats = [
-    { label: '租户', value: counts.tenants, icon: <IconHome />, color: '#165DFF' },
     { label: '用户', value: counts.users, icon: <IconUser />, color: '#00B42A' },
     { label: '角色', value: counts.roles, icon: <IconUserGroup />, color: '#722ED1' },
     { label: '菜单', value: counts.menus, icon: <IconMenu />, color: '#FF7D00' },
@@ -40,7 +38,7 @@ export default function Dashboard() {
     <PageContainer
       title="工作台"
       subtitle="Ontology-Driven DDD · 通用后台管理系统"
-      axiomNote="本系统以领域本体为唯一语义标准，前端类型、页面字段与权限标识均派生自本体 V2.8（A1~A23）。当前为 Step 5 首版界面，数据来自可替换的演示适配层。"
+      axiomNote="本系统以领域本体为唯一语义标准，前端类型、页面字段与权限标识均派生自本体 V3.0。当前为 Step 5 首版界面，数据来自可替换的演示适配层。"
     >
       <Row gutter={16}>
         {stats.map((s) => (
@@ -65,8 +63,6 @@ export default function Dashboard() {
               data={[
                 { label: '用户', value: `${session?.nickname}（${session?.username}）` },
                 { label: '履职身份', value: <Tag color="arcoblue">{session?.activeDuty}</Tag> },
-                { label: '履职域', value: <Tag color="purple">{session?.dutyScope}</Tag> },
-                { label: '活动租户', value: session?.activeTenantId },
                 { label: '权限版本', value: `v${session?.permVersion}（A14 每次请求复核）` },
                 { label: '权限标识数', value: `${session?.permKeys.length} 项（来自服务端会话态，非 token）` },
               ]}
@@ -77,7 +73,7 @@ export default function Dashboard() {
           <Card title="设计主线" bordered={false}>
             <Title heading={6}>本体 → DDD 建模 → 代码</Title>
             <Paragraph>
-              <Text>Step 1</Text> 领域本体 V2.8（A1~A23） ·
+              <Text>Step 1</Text> 领域本体 V3.0 ·
               <Text>Step 2</Text> 8 限界上下文 ·
               <Text>Step 3</Text> 领域层纯 Java 实现 ·
               <Text>Step 4</Text> 基础设施（待实现） ·

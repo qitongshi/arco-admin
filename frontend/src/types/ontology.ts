@@ -1,9 +1,9 @@
 /**
- * 本体前端视图子集 —— 唯一语义来源：doc/01-本体与建模/01-通用后台基础领域本体与限界上下文.md（V2.8 §3）
+ * 本体前端视图子集 —— 唯一语义来源：doc/01-本体与建模/01-通用后台基础领域本体与限界上下文.md（V3.0 §3）
  *
  * 【硬性约束】
  * 1. 本属性名 = 后端实体字段 = 前端 TS 字段 = 接口字段 = 数据库列名。语义同源，禁止各自造名。
- *    术语登记名统一为 `User`（不写 TenantMembership）；字典概念是 `DictionaryType` / `DictionaryItem`（不写 Dictionary）。
+ *    术语登记名统一为 `User`；字典概念是 `DictionaryType` / `DictionaryItem`。
  * 2. 枚举字面量在此仅作为 TS 值域 / 联合类型与校验使用。
  *    **A9：一切受控枚举下拉必须从字典上下文读取，禁止前端硬编码下拉项。**
  *    下拉显示文案来自 DictionaryItem.itemLabel，取值来自 itemValue，本文件不定义任何中文 label 映射。
@@ -16,17 +16,14 @@
 // 一、枚举值域（仅字面量联合类型，不含中文文案）
 // ============================================================================
 
-/** 平台域租户哨兵（A4-2） */
-export const PLATFORM_TENANT_ID = 'PLATFORM' as const;
-/** 平台域组织哨兵（A4-2） */
-export const PLATFORM_ORG_ID = 'PLATFORM_ORG' as const;
-
 /** 三员履职身份（A4-1 / A16）：会话投影 activeDuty 的值域 */
 export type AdminDuty = 'SYS_ADMIN' | 'SEC_ADMIN' | 'AUDIT_ADMIN';
 
 /** 系统状态字典 code（A18：两个不同 dictType，不得混淆，恒 builtIn=true） */
 export const DICT_MEMBER_STATUS = 'sys_member_status' as const;
 export const DICT_IDENTITY_STATUS = 'sys_identity_status' as const;
+/** 通用启用/停用状态字典 code（Role.status 等只读状态展示） */
+export const DICT_COMMON_STATUS = 'sys_common_status' as const;
 
 /** UserIdentity.identityStatus / IdentityStatus（A11 / A18） */
 export type IdentityStatus = 'ACTIVE' | 'DISABLED';
@@ -37,9 +34,6 @@ export type MemberStatus = 'ACTIVE' | 'LOCKED' | 'DISABLED';
 /** User.userType（V2.0 收敛：管理员身份统一由 Role 表达） */
 export type UserType = 'NORMAL';
 
-/** Tenant.status / TenantStatus（A21：不新增 INITIALIZING） */
-export type TenantStatus = 'ENABLED' | 'DISABLED';
-
 /** Organization.status / OrgStatus（V2.4：单向终态，不新增 DELETED） */
 export type OrgStatus = 'ENABLED' | 'DISABLED';
 
@@ -49,12 +43,6 @@ export type EffectiveOrgStatus = 'ENABLED' | 'DISABLED';
 /** Role.adminDutyType / AdminDutyType（A4-1） */
 export type AdminDutyType = 'SYS_ADMIN' | 'SEC_ADMIN' | 'AUDIT_ADMIN';
 
-/**
- * Role.dutyScope / DutyScope（履职域，三员角色）
- * 注意：与 SystemConfig.scope 的 ConfigScope 同为 {PLATFORM, TENANT} 但语义不同，禁止复用同一类型。
- */
-export type DutyScope = 'PLATFORM' | 'TENANT';
-
 /** Role.dataScope / DataScopeType（A6，默认 SELF） */
 export type DataScopeType = 'ALL' | 'DEPT' | 'DEPT_AND_CHILD' | 'SELF' | 'CUSTOM';
 
@@ -63,9 +51,6 @@ export type PermType = 'MENU' | 'BUTTON' | 'API';
 
 /** DictionaryItem.status / DictItemStatus（A19 双向且幂等） */
 export type DictItemStatus = 'ENABLED' | 'DISABLED';
-
-/** SystemConfig.scope / ConfigScope（A10 TENANT 覆盖 PLATFORM） */
-export type ConfigScope = 'PLATFORM' | 'TENANT';
 
 /** SystemConfig.valueType / TypedValue.valueType（A10 configValue 必须与之匹配） */
 export type ValueType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'JSON';
@@ -83,7 +68,7 @@ export type ScopeTypeValue = string;
 // 二、领域概念（Class）→ TS interface
 // ============================================================================
 
-/** 自然人身份 UserIdentity：跨租户身份层，A1 规定不得携带任何租户业务数据 */
+/** 自然人身份 UserIdentity：跨成员共享的身份层，不得携带任何成员业务数据 */
 export interface UserIdentity {
   identityId: string;
   /** 可空；email/mobile 至少其一必填，且全局唯一（A13） */
@@ -95,14 +80,12 @@ export interface UserIdentity {
   realNameVerified: boolean;
 }
 
-/** 租户成员 User（登记名统一 User，TenantMembership 仅作英文别名，不得另造类型） */
+/** 系统成员 User（登记名统一 User，不得另造类型） */
 export interface User {
   userId: string;
   identityId: string;
-  /** 值域 = {真实租户ID} ∪ {PLATFORM}（A1）；隔离边界 = User，不是 identityId */
-  tenantId: string;
   orgId: string;
-  /** 租户内唯一（A13） */
+  /** 全局唯一（A13） */
   username: string;
   nickname: string;
   userType: UserType;
@@ -111,30 +94,10 @@ export interface User {
   lockedUntil?: string;
 }
 
-/** 租户 Tenant */
-export interface Tenant {
-  tenantId: string;
-  /** 全局唯一（A13 / 登录三段式定位） */
-  tenantCode: string;
-  tenantName: string;
-  status: TenantStatus;
-  /** 可空 = 永不过期；PLATFORM 域恒为空 */
-  expireAt?: string;
-  packageId: string;
-}
-
-/** 租户套餐 Package：外部配置引用，不独立成聚合，仅只读展示 */
-export interface Package {
-  packageId: string;
-  packageName: string;
-  capabilityQuota: Record<string, unknown>;
-}
-
 /** 组织 Organization：单父树形 + 物化路径（A20） */
 export interface Organization {
   orgId: string;
-  tenantId: string;
-  /** 可空 = 根节点；每租户有且仅有一个根，根不得移动（A20） */
+  /** 可空 = 根节点；系统有且仅有一个根，根不得移动（A20） */
   parentId?: string;
   orgName: string;
   /** 物化路径，如 /1/5/12/，唯一索引 */
@@ -151,15 +114,11 @@ export interface Organization {
 /** 角色 Role：三员角色 builtIn=true 不可删除（A7） */
 export interface Role {
   roleId: string;
-  /** 平台三员角色 tenantId = PLATFORM */
-  tenantId: string;
   roleName: string;
-  /** 租户内唯一 */
+  /** 全局唯一 */
   roleKey: string;
-  /** 可空；与 dutyScope 成对出现 */
+  /** 可空；三员角色的履职类型 */
   adminDutyType?: AdminDutyType;
-  /** 可空；与 adminDutyType 成对出现 */
-  dutyScope?: DutyScope;
   /** 默认 SELF（A6） */
   dataScope: DataScopeType;
   /** 本体未定义取值集合 */
@@ -230,9 +189,7 @@ export interface DataScopeRule {
 /** 文件 FileResource：A23 款 1 —— fileSize > 0，0 字节为非法值 */
 export interface FileResource {
   fileId: string;
-  tenantId: string;
   fileName: string;
-  /** 含租户前缀 */
   storageKey: string;
   /** 类型白名单 */
   mimeType: string;
@@ -246,8 +203,6 @@ export interface FileResource {
 /** 操作日志 OperationLog：A8 append-only，禁止更新与删除；A17 读权限独占 */
 export interface OperationLog {
   logId: string;
-  /** 可空 */
-  tenantId?: string;
   identityId: string;
   userId: string;
   username: string;
@@ -275,7 +230,6 @@ export interface LoginLog {
   identityId: string;
   userId: string;
   username: string;
-  tenantId: string;
   /** 取值集合本体未定义 */
   activeDuty: string;
   /** 取值集合本体未定义 */
@@ -290,17 +244,15 @@ export interface LoginLog {
 
 /**
  * 系统配置 SystemConfig
- * 【C04 方案 A】不持久化 tenantId：本体 §3 六属性保持不变，
- * 租户维度只是查询参数 / 事件分区字段 / 存储层物理列，不得反向补为聚合字段。
+ * 【C04 方案 A】本体 §3 六属性保持不变，配置维度仅作为查询参数 / 事件分区字段 / 存储层物理列。
  */
 export interface SystemConfig {
   configId: string;
-  /** (tenantId, scope, configKey) 唯一性由 infrastructure 保证 */
+  /** configKey 唯一性由 infrastructure 保证 */
   configKey: string;
   /** 必须与 valueType 匹配（A10） */
   configValue: string;
   valueType: ValueType;
-  scope: ConfigScope;
   description: string;
 }
 
@@ -319,11 +271,8 @@ export interface SessionView {
   userId: string;
   username: string;
   nickname: string;
-  activeTenantId: string;
-  tenantCode: string;
   /** 当前会话激活的履职身份（兼任者必须显式选择，A16） */
   activeDuty?: AdminDutyType;
-  dutyScope?: DutyScope;
   /** A5：按钮/路由判定的唯一依据 = 启用角色权限并集包含的 permKey */
   permKeys: string[];
   /** A14：权限撤销零延迟生效，每次请求复核 */

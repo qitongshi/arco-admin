@@ -9,12 +9,12 @@ import {
 } from '@arco-design/web-react';
 import {
   IconDashboard, IconSettings, IconUser, IconUserGroup, IconMenu,
-  IconMindMapping, IconBook, IconStorage, IconFolder, IconApps, IconHome,
+  IconMindMapping, IconBook, IconStorage, IconFolder,
   IconEye, IconFile, IconDown, IconMenuFold, IconMenuUnfold, IconSwap,
 } from '@arco-design/web-react/icon';
 import { routes, filterVisibleRoutes, flattenLeaves, type RouteConfig } from '@/routes/routes';
 import { useSessionStore } from '@/store/sessionStore';
-import type { AdminDuty } from '@/mock/database';
+import type { AdminDuty } from '@/types/ontology';
 
 const Sider = Layout.Sider;
 const Header = Layout.Header;
@@ -24,7 +24,7 @@ const ICONS: Record<string, React.ReactNode> = {
   IconDashboard: <IconDashboard />, IconSettings: <IconSettings />,
   IconUser: <IconUser />, IconUserGroup: <IconUserGroup />, IconMenu: <IconMenu />,
   IconMindMapping: <IconMindMapping />, IconBook: <IconBook />, IconStorage: <IconStorage />,
-  IconFolder: <IconFolder />, IconApps: <IconApps />, IconHome: <IconHome />,
+  IconFolder: <IconFolder />,
   IconEye: <IconEye />, IconFile: <IconFile />,
 };
 
@@ -131,8 +131,7 @@ export default function PageLayout() {
           </Space>
 
           <Space size={16}>
-            <Tag color="arcoblue">本体 V2.8</Tag>
-            {session?.dutyScope === 'PLATFORM' && <Tag color="purple">平台域</Tag>}
+            <Tag color="arcoblue">本体 V3.0</Tag>
             <Dropdown
               position="br"
               droplist={

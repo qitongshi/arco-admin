@@ -4,13 +4,13 @@
  * 【契约来源】backend/runtime-service 的 C14 只读查询投影，接口路径 /api/v1/*。
  * 【字段来源】本体 V2.8 §3：src/types/ontology.ts 与后端 OntologyDtos 同源，页面零改动。
  * 【错误口径】复用 common-domain/DomainErrorMapping（C10）：
- *   401 = A2/A14；403 = A1/A15/A16/A17；409 = A11/A13/A20/A21；其余 400。
+ *   401 = A2/A14；403 = A16/A17；409 = A11/A13/A20；其余 400。
  *
  * 本地开发由 Vite proxy 把 /api 转到 127.0.0.1:8080；
  * 静态部署可用 VITE_API_BASE 指向网关地址，无需重新编译页面。
  */
 import type {
-  DictionaryType, DictionaryItem, Permission, Menu, Tenant, Package,
+  DictionaryType, DictionaryItem, Permission, Menu,
   UserIdentity, Organization, User, Role, FileResource, OperationLog,
   LoginLog, SystemConfig, SessionView, AdminDuty,
 } from '@/types/ontology';
@@ -24,8 +24,8 @@ export function setApiDuty(duty: AdminDuty): void { currentDuty = duty; }
 /** C10 映射：领域公理 → HTTP 状态码 */
 export const HTTP_BY_AXIOM = {
   401: ['A2', 'A14'],
-  403: ['A1', 'A15', 'A16', 'A17'],
-  409: ['A11', 'A13', 'A20', 'A21'],
+  403: ['A16', 'A17'],
+  409: ['A11', 'A13', 'A20'],
   400: ['A18', 'A19', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A12', 'A22', 'A23'],
 } as const;
 
@@ -39,8 +39,8 @@ export interface ApiError {
 export function explainError(status: number): string {
   switch (status) {
     case 401: return '登录状态已失效，请重新登录（A2/A14）';
-    case 403: return '无权限执行该操作（A1/A15/A16/A17）';
-    case 409: return '资源状态冲突或唯一性冲突（A11/A13/A20/A21）';
+    case 403: return '无权限执行该操作（A16/A17）';
+    case 409: return '资源状态冲突或唯一性冲突（A11/A13/A20）';
     default: return '请求参数不合法或操作被领域规则拒绝（400）';
   }
 }
@@ -115,7 +115,7 @@ export const sessionApi = {
 };
 
 // ---------------------------------------------------------------------------
-// 各上下文只读投影查询（C14；C09 兜底在后端查询/仓储层）
+// 各上下文只读投影查询（C14）
 // ---------------------------------------------------------------------------
 
 export const queryApi = {
@@ -125,8 +125,6 @@ export const queryApi = {
   roles(): Promise<Role[]> { return request<Role[]>('/roles'); },
   permissions(): Promise<Permission[]> { return request<Permission[]>('/permissions'); },
   menus(): Promise<Menu[]> { return request<Menu[]>('/menus'); },
-  tenants(): Promise<Tenant[]> { return request<Tenant[]>('/tenants'); },
-  packages(): Promise<Package[]> { return request<Package[]>('/packages'); },
   files(): Promise<FileResource[]> { return request<FileResource[]>('/files'); },
   /** A17：服务端按 X-Active-Duty 校验，非 AUDIT_ADMIN 返回 403 */
   operationLogs(): Promise<OperationLog[]> { return request<OperationLog[]>('/operation-logs'); },
@@ -135,7 +133,7 @@ export const queryApi = {
 };
 
 // ---------------------------------------------------------------------------
-// 命令侧（写操作）：A11 状态机 / A22 幂等 / A21 幂等均由后端 domain 层执行
+// 命令侧（写操作）：A11 状态机 / A22 幂等均由后端 domain 层执行
 // ---------------------------------------------------------------------------
 
 /** 判断是否为 A22 幂等无操作（后端对同值写入返回 200 + resultStatus=NOOP 留痕） */
@@ -157,13 +155,6 @@ export const mutateApi = {
   changeConfigValue(configId: string, value: string): Promise<SystemConfig> {
     return request<SystemConfig>(`/configs/${encodeURIComponent(configId)}?value=${encodeURIComponent(value)}`,
       { method: 'PUT' });
-  },
-  extendTenant(tenantId: string, expireAt: string): Promise<Tenant> {
-    return request<Tenant>(`/tenants/${encodeURIComponent(tenantId)}/extend?expireAt=${encodeURIComponent(expireAt)}`,
-      { method: 'POST' });
-  },
-  disableTenant(tenantId: string): Promise<Tenant> {
-    return request<Tenant>(`/tenants/${encodeURIComponent(tenantId)}/disable`, { method: 'POST' });
   },
   deleteFile(fileId: string): Promise<FileResource> {
     return request<FileResource>(`/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });

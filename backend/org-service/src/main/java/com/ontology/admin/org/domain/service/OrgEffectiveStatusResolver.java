@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * OrgEffectiveStatusResolver —— 组织有效状态派生领域服务（本体 V2.4 / A7 / A20 / A1 / A15）。
+ * OrgEffectiveStatusResolver —— 组织有效状态派生领域服务（本体 V2.4 / A7 / A20）。
  *
  * 【职责】把「停用父节点即整支下线」的级联语义（待办 4 方案 B）落成**只读派生值**：
  *  - 不写子树 status、不发子树事件、不引入 enable() / 状态回流公理（B2）；
@@ -21,12 +21,10 @@ import java.util.Set;
  *
  * 【祖先链完整性 = 安全边界】物化路径已把祖先 ID 全部编码在段里，因此可 O(树高) 校验：
  *  - 祖先集合必须与路径段（除末段自身）**逐一对应、顺序一致**；
- *  - 缺段、多余、乱序、路径前缀不符、重复段、跨租户，一律按**数据损坏**拒绝（A20 / A1），
+ *  - 缺段、多余、乱序、路径前缀不符、重复段，一律按**数据损坏**拒绝（A20），
  *    绝不「宽容地」按 ENABLED 放行——否则已停用分支会被重新挂上新节点。
- *  - 祖先数据由 application 从 {@code findTreeByTenant} 结果按 orgPath 段筛选后传入，
+ *  - 祖先数据由 application 从 {@code findTree} 结果按 orgPath 段筛选后传入，
  *    本服务不依赖仓储、不依赖框架，纯 domain 计算。
- *
- * 【平台域豁免】{@code PLATFORM_ORG} 哨兵恒为 ENABLED（A15），不参与租户树派生链。
  */
 public final class OrgEffectiveStatusResolver {
 
@@ -38,9 +36,6 @@ public final class OrgEffectiveStatusResolver {
      */
     public EffectiveOrgStatus resolve(Organization target, List<Organization> ancestors) {
         Objects.requireNonNull(target, "target 不能为空");
-        if (target.isPlatformSentinel()) {
-            return EffectiveOrgStatus.enabled();                 // A15 豁免
-        }
         // 刻意不用 List.copyOf：它会先对 null 元素抛 NPE，
         // 使「祖先链含 null」绕过 A20 数据损坏口径；副本仅在本方法内只读遍历
         List<Organization> chain = ancestors == null ? List.of() : new ArrayList<>(ancestors);
@@ -80,10 +75,6 @@ public final class OrgEffectiveStatusResolver {
                 throw new DomainRuleViolation("A20",
                         "祖先路径与目标路径前缀不符，数据损坏: " + a.orgPath().value()
                                 + " vs " + target.orgPath().value());
-            }
-            if (!a.tenantId().value().equals(target.tenantId().value())) {
-                throw new DomainRuleViolation("A1",
-                        "祖先跨租户，拒绝派生有效状态: " + a.id().value());
             }
             if (a.status() == OrgStatus.DISABLED) {
                 disabledAncestors.add(a.id().value());

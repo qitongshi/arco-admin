@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.ontology.admin</groupId>
     <artifactId>admin-platform</artifactId>
-    <version>2.8.0-SNAPSHOT</version>
+    <version>3.0.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>runtime-service</artifactId>
@@ -23,7 +23,6 @@
     <dependency><groupId>com.ontology.admin</groupId><artifactId>common-domain</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.ontology.admin</groupId><artifactId>auth-service</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.ontology.admin</groupId><artifactId>permission-service</artifactId><version>${project.version}</version></dependency>
-    <dependency><groupId>com.ontology.admin</groupId><artifactId>tenant-service</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.ontology.admin</groupId><artifactId>org-service</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.ontology.admin</groupId><artifactId>dict-service</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.ontology.admin</groupId><artifactId>config-service</artifactId><version>${project.version}</version></dependency>

@@ -1,6 +1,6 @@
 package com.ontology.admin.auth.domain.model.member;
 
-/** 租户成员状态（本体 User.status，A11 双层状态机） */
+/** 成员状态（本体 User.status，A11 状态机） */
 public enum MemberStatus {
     ACTIVE, LOCKED, DISABLED;
 

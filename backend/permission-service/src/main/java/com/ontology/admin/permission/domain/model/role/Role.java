@@ -14,69 +14,52 @@ import java.util.stream.Collectors;
 /**
  * Role 聚合根（本体 §3 权限与 RBAC 上下文）。
  *
- * 承载：A4-1 三员定义、A4-2 平台域哨兵、A5 菜单派生来源、A6 数据范围、
- * A7 内置角色保护、A15 平台域隔离、A17 审计权限源头约束。
+ * 承载：A4-1 三员定义、A5 菜单派生来源、A6 数据范围、
+ * A7 内置角色保护、A17 审计权限源头约束。
  * 关键：permissionIds 在聚合内维护（P2-5 修复），避免退回贫血模型 + 关联表 CRUD。
  */
 public final class Role extends AggregateRoot<RoleId> {
 
-    private final TenantId tenantId;
     private RoleKey roleKey;
     private String roleName;
     private final AdminDutyType adminDutyType;   // 可空
-    private final DutyScope dutyScope;           // 可空
     private final boolean builtIn;
     private RoleStatus status;
     private DataScopeType dataScope;
     private DataScopeRule dataScopeRule;         // 可空，仅 CUSTOM
     private final Set<PermKey> permissionIds = new LinkedHashSet<>();
 
-    private Role(RoleId id, TenantId tenantId, RoleKey roleKey, String roleName,
-                 AdminDutyType adminDutyType, DutyScope dutyScope, boolean builtIn) {
+    private Role(RoleId id, RoleKey roleKey, String roleName,
+                 AdminDutyType adminDutyType, boolean builtIn) {
         super(id);
-        this.tenantId = Objects.requireNonNull(tenantId);
         this.roleKey = Objects.requireNonNull(roleKey);
         this.roleName = Objects.requireNonNull(roleName);
         this.adminDutyType = adminDutyType;
-        this.dutyScope = dutyScope;
         this.builtIn = builtIn;
         this.status = RoleStatus.ACTIVE;
         this.dataScope = DataScopeType.DEFAULT;
-
-        // A4-1：adminDutyType ⟺ dutyScope 必须成对出现
-        if ((adminDutyType == null) != (dutyScope == null)) {
-            throw new DomainRuleViolation("A4-1",
-                    "adminDutyType 与 dutyScope 必须成对出现: " + roleKey);
-        }
-        // A4-2 / A15：平台三员角色只能落在 PLATFORM 域，租户三员角色只能落在真实租户
-        if (dutyScope != null && DutyScope.of(tenantId) != dutyScope) {
-            throw new DomainRuleViolation("A15",
-                    "履职域与角色所属租户域不一致: " + dutyScope + " / " + tenantId);
-        }
     }
 
     /** 普通自定义角色 */
-    public static Role createCustom(RoleId id, TenantId tenantId,
-                                    RoleKey roleKey, String roleName) {
-        return new Role(id, tenantId, roleKey, roleName, null, null, false);
+    public static Role createCustom(RoleId id, RoleKey roleKey, String roleName) {
+        return new Role(id, roleKey, roleName, null, false);
     }
 
-    /** 内置三员角色（租户初始化 Saga 调用，平台 3 个 + 每租户 3 个） */
-    public static Role createBuiltInDuty(RoleId id, TenantId tenantId,
-                                         RoleKey roleKey, String roleName,
-                                         AdminDutyType duty, DutyScope scope) {
-        if (duty == null || scope == null) {
-            throw new DomainRuleViolation("A4-1", "内置三员角色必须指定履职类型与履职域");
+    /** 内置三员角色（系统初始化调用） */
+    public static Role createBuiltInDuty(RoleId id, RoleKey roleKey, String roleName,
+                                         AdminDutyType duty) {
+        if (duty == null) {
+            throw new DomainRuleViolation("A4-1", "内置三员角色必须指定履职类型: " + roleKey);
         }
-        return new Role(id, tenantId, roleKey, roleName, duty, scope, true);
+        return new Role(id, roleKey, roleName, duty, true);
     }
 
     /** infrastructure 从持久化重建聚合 */
-    public static Role restore(RoleId id, TenantId tenantId, RoleKey roleKey, String roleName,
-                               AdminDutyType duty, DutyScope scope, boolean builtIn,
+    public static Role restore(RoleId id, RoleKey roleKey, String roleName,
+                               AdminDutyType duty, boolean builtIn,
                                RoleStatus status, DataScopeType dataScope,
                                DataScopeRule rule, Set<PermKey> permissions, long version) {
-        Role role = new Role(id, tenantId, roleKey, roleName, duty, scope, builtIn);
+        Role role = new Role(id, roleKey, roleName, duty, builtIn);
         role.status = Objects.requireNonNull(status);
         role.dataScope = Objects.requireNonNull(dataScope);
         role.dataScopeRule = rule;
@@ -128,7 +111,7 @@ public final class Role extends AggregateRoot<RoleId> {
             return;
         }
         registerEvent(new PermissionEvents.RolePermissionAssigned(
-                id().value(), tenantId.value(),
+                id().value(),
                 added.stream().map(PermKey::value).collect(Collectors.toUnmodifiableSet()),
                 removed.stream().map(PermKey::value).collect(Collectors.toUnmodifiableSet()),
                 Instant.now()));
@@ -145,7 +128,7 @@ public final class Role extends AggregateRoot<RoleId> {
                 ? new DataScopeRule("DSR-" + id().value(), type, normalized)
                 : null;
         registerEvent(new PermissionEvents.DataScopeChanged(
-                id().value(), tenantId.value(), type.name(), normalized, Instant.now()));
+                id().value(), type.name(), normalized, Instant.now()));
     }
 
     /** A7：内置角色 roleKey 不可变 */
@@ -178,11 +161,9 @@ public final class Role extends AggregateRoot<RoleId> {
         return adminDutyType != null;
     }
 
-    public TenantId tenantId() { return tenantId; }
     public RoleKey roleKey() { return roleKey; }
     public String roleName() { return roleName; }
     public AdminDutyType adminDutyType() { return adminDutyType; }
-    public DutyScope dutyScope() { return dutyScope; }
     public boolean isBuiltIn() { return builtIn; }
     public RoleStatus status() { return status; }
     public DataScopeType dataScope() { return dataScope; }

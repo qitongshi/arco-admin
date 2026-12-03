@@ -28,8 +28,8 @@ import java.util.Set;
 /**
  * audit-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
  *
- * 覆盖本体 A1 / A8（脱敏 + append-only）/ A17（独占读 + 防监守自盗）与建模 §7
- * 全部不变量；**V2.5 / C01=B 起，A17 读范围按 A15 优先收紧**（平台审计员仅读 PLATFORM 域）；
+ * 覆盖本体 A8（脱敏 + append-only）/ A17（独占读 + 防监守自盗）与建模 §7
+ * 全部不变量；单租户语义下审计管理员可读全局审计日志；
  * **V2.7 / A23 款 2 起，`costMs ∈ {-1} ∪ [0,+∞)`，`-1` 为未知耗时哨兵**。
  * 并重点用反射把【裁决 4=A：终止型事实】的三条结构性保证钉死：
  *  ① AuditLogAccessed 不实现 DomainEvent；
@@ -85,14 +85,12 @@ public final class AuditDomainSmokeTest {
         check("RawRequest：是 ValueObject", raw instanceof com.ontology.admin.common.domain.ValueObject);
 
         // 值对象字段透传测试：此处只构造上下文，不经过 AuditReadPermissionSpec 鉴权
-        AuditReadContext ctx = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1");
+        AuditReadContext ctx = ctx("AUDIT_ADMIN");
         check("AuditReadContext：duty", "AUDIT_ADMIN".equals(ctx.requesterDuty()));
-        check("AuditReadContext：scope", "PLATFORM".equals(ctx.dutyScope()));
-        check("AuditReadContext：target", "t1".equals(ctx.targetTenantId()));
+        check("AuditReadContext：identityId", "id-1".equals(ctx.requesterIdentityId()));
         check("AuditReadContext：字段全 final", allFieldsFinal(AuditReadContext.class));
-        check("AuditReadContext：同值相等", ctx.equals(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
-        expectViolation("AuditReadContext：空白 duty 拒绝(A17)", "A17",
-                () -> ctx("", "PLATFORM", "PLATFORM", "t1"));
+        check("AuditReadContext：同值相等", ctx.equals(ctx("AUDIT_ADMIN")));
+        expectViolation("AuditReadContext：空白 duty 拒绝(A17)", "A17", () -> ctx(""));
     }
 
     // ---------- 裁决 1 复用：脱敏策略注入 ----------
@@ -193,36 +191,20 @@ public final class AuditDomainSmokeTest {
     private static void testA17ReadPermission() {
         AuditReadPermissionSpec spec = new AuditReadPermissionSpec();
 
-        // V2.5 / C01=B：A15 优先，平台审计员不得读任何真实租户日志
-        check("A17：平台审计员读真实租户日志拒绝（A15 优先）",
-                !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
-        check("A17：平台审计员读另一真实租户日志同样拒绝",
-                !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t2")));
-        check("A17：平台审计员读 PLATFORM 哨兵域日志放行",
-                spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
-        check("A17：租户审计员读本租户放行", spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "t1")));
-        check("A17：租户审计员读他租户拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "t2")));
-        check("A17：租户审计员读 PLATFORM 域拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "t1", "PLATFORM")));
-        check("A17：SYS_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
-        check("A17：SEC_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SEC_ADMIN", "TENANT", "t1", "t1")));
-        check("A17：平台域冒充租户审计员拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "TENANT", "PLATFORM", "PLATFORM")));
-        check("A17：未知 scope 拒绝", !spec.isSatisfiedBy(ctx("AUDIT_ADMIN", "WEIRD", "t1", "t1")));
+        // 单租户：审计管理员可读全局，其余履职身份零读权限
+        check("A17：AUDIT_ADMIN 放行", spec.isSatisfiedBy(ctx("AUDIT_ADMIN")));
+        check("A17：SYS_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SYS_ADMIN")));
+        check("A17：SEC_ADMIN 零读权限", !spec.isSatisfiedBy(ctx("SEC_ADMIN")));
         check("A17：null 上下文拒绝", !spec.isSatisfiedBy(null));
 
-        check("A17：assertPermitted 放行平台审计员读 PLATFORM 域", safe(() ->
-                spec.assertPermitted(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"))));
-        expectViolation("A17：assertPermitted 拒绝平台审计员读真实租户（A15 优先）", "A17",
-                () -> spec.assertPermitted(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
+        check("A17：assertPermitted 放行 AUDIT_ADMIN", safe(() ->
+                spec.assertPermitted(ctx("AUDIT_ADMIN"))));
         expectViolation("A17：assertPermitted 拒绝 SYS_ADMIN", "A17",
-                () -> spec.assertPermitted(ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM")));
-        expectViolation("A17：assertPermitted 拒绝租户越界", "A17",
-                () -> spec.assertPermitted(ctx("AUDIT_ADMIN", "TENANT", "t1", "t2")));
-        expectViolation("A17：assertPermitted 拒绝冒充", "A17",
-                () -> spec.assertPermitted(ctx("AUDIT_ADMIN", "TENANT", "PLATFORM", "PLATFORM")));
+                () -> spec.assertPermitted(ctx("SYS_ADMIN")));
+        expectViolation("A17：assertPermitted 拒绝 SEC_ADMIN", "A17",
+                () -> spec.assertPermitted(ctx("SEC_ADMIN")));
 
         check("A17：AUDIT_ADMIN 常量对齐本体 A4-1", "AUDIT_ADMIN".equals(AuditReadPermissionSpec.AUDIT_ADMIN));
-        check("A17：PLATFORM 哨兵对齐本体 A4-2", "PLATFORM".equals(AuditReadPermissionSpec.PLATFORM));
-        check("A17：TENANT 作用域常量", "TENANT".equals(AuditReadPermissionSpec.TENANT));
         check("A17：规约实现 Specification",
                 com.ontology.admin.common.domain.Specification.class.isAssignableFrom(AuditReadPermissionSpec.class));
     }
@@ -240,15 +222,12 @@ public final class AuditDomainSmokeTest {
         check("裁决A：无 registerEvent 痕迹（事实不是聚合）",
                 !AggregateRoot.class.isAssignableFrom(AuditLogAccessed.class));
 
-        // 测试夹具直接构造终止型事实（不经鉴权），用于验证 record 字段透传；
-        // 真实查询路径的合法 target 已由 testAccessTraceLoop 用 PLATFORM 域钉住。
+        // 测试夹具直接构造终止型事实（不经鉴权），用于验证 record 字段透传
         AuditLogAccessed fact = fact("F-1");
         check("事实：logId", "F-1".equals(fact.logId()));
         check("事实：identityId", "id-1".equals(fact.identityId()));
         check("事实：module", "audit".equals(fact.module()));
         check("事实：operation", "query".equals(fact.operation()));
-        check("事实：dutyScope", "PLATFORM".equals(fact.dutyScope()));
-        check("事实：targetTenantId", "t1".equals(fact.targetTenantId()));
         check("事实：request 已脱敏", "***".equals(fact.request().requestParams()));
         check("事实：occurredAt", NOW.equals(fact.occurredAt()));
         expectParam("事实：logId 空拒绝", () -> fact(null));
@@ -258,8 +237,7 @@ public final class AuditDomainSmokeTest {
 
     private static void testAccessTraceLoop() {
         AuditQueryService svc = auditQueryService();
-        // V2.5：合法的平台侧查询上下文 = 读 PLATFORM 哨兵域自身日志
-        AuditReadContext ok = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM");
+        AuditReadContext ok = ctx("AUDIT_ADMIN");
         RawRequest cond = new RawRequest("/api/logs", "GET", "password=abc", "1.2.3.4", "UA", "CN");
 
         AuditLogAccessed fact = svc.query("F-9", ok, cond, "audit", "query", "SUCCESS", 12L, NOW);
@@ -272,9 +250,8 @@ public final class AuditDomainSmokeTest {
         check("A23 款2：query 的 -1 未知耗时透传到事实", -1L == unknownQuery.costMs());
         check("A23 款2：query 的 -1 经 appendFromAccess 落库保持",
                 -1L == OperationLog.appendFromAccess(unknownQuery).costMs());
-        check("留痕：scope 透传", "PLATFORM".equals(fact.dutyScope()));
-        check("留痕：target 透传", "PLATFORM".equals(fact.targetTenantId()));
-        check("留痕：读取者 tenant 透传", "PLATFORM".equals(fact.tenantId()));
+        check("留痕：读取者 identityId 透传", "id-1".equals(fact.identityId()));
+        check("留痕：读取者 username 透传", "alice".equals(fact.username()));
         // 编译期已证明：AuditLogAccessed 是 final record 且不实现 DomainEvent，
         // Java 甚至不允许写 `fact instanceof DomainEvent`（不兼容类型转换）。此处用反射复核。
         check("留痕：事实运行期也不是 DomainEvent", !DomainEvent.class.isAssignableFrom(fact.getClass()));
@@ -293,21 +270,14 @@ public final class AuditDomainSmokeTest {
 
         // A17 失败 → 不产生事实、不产生日志
         expectViolation("留痕：SYS_ADMIN 查询被拒且不产事实", "A17", () ->
-                svc.query("F-10", ctx("SYS_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"),
-                        cond, "audit", "query", "SUCCESS", 1L, NOW));
-        expectViolation("留痕：平台审计员读真实租户被拒且不产事实（A15 优先）", "A17", () ->
-                svc.query("F-10b", ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1"),
-                        cond, "audit", "query", "SUCCESS", 1L, NOW));
-        expectViolation("留痕：租户越界查询被拒", "A17", () ->
-                svc.query("F-11", ctx("AUDIT_ADMIN", "TENANT", "t1", "t2"),
-                        cond, "audit", "query", "SUCCESS", 1L, NOW));
+                svc.query("F-10", ctx("SYS_ADMIN"), cond, "audit", "query", "SUCCESS", 1L, NOW));
+        expectViolation("留痕：SEC_ADMIN 查询被拒且不产事实", "A17", () ->
+                svc.query("F-10b", ctx("SEC_ADMIN"), cond, "audit", "query", "SUCCESS", 1L, NOW));
 
-        check("留痕：assertCanRead 放行平台审计员读 PLATFORM 域", safe(() ->
-                svc.assertCanRead(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM"))));
-        expectViolation("留痕：assertCanRead 拒绝平台审计员读真实租户", "A17", () ->
-                svc.assertCanRead(ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "t1")));
+        check("留痕：assertCanRead 放行 AUDIT_ADMIN", safe(() ->
+                svc.assertCanRead(ctx("AUDIT_ADMIN"))));
         expectViolation("留痕：assertCanRead 拒绝 SEC_ADMIN", "A17", () ->
-                svc.assertCanRead(ctx("SEC_ADMIN", "TENANT", "t1", "t1")));
+                svc.assertCanRead(ctx("SEC_ADMIN")));
         expectParam("留痕：空 accessLogId 拒绝", () ->
                 svc.query(null, ok, cond, "audit", "query", "SUCCESS", 1L, NOW));
         expectParam("留痕：空上下文拒绝", () ->
@@ -326,9 +296,8 @@ public final class AuditDomainSmokeTest {
         SanitizationSpec spec = strictSpec();
         RawRequest raw = new RawRequest("/api/users", "POST", "token=secret", "9.9.9.9", "UA-1", "SH");
 
-        OperationLog log = OperationLog.create(new LogId("OP-1"), "t1", "id-1", "u-1", "alice",
+        OperationLog log = OperationLog.create(new LogId("OP-1"), "id-1", "u-1", "alice",
                 "user", "create", raw, "SUCCESS", "", 8L, spec, NOW);
-        check("OperationLog：tenantId", "t1".equals(log.tenantId()));
         check("OperationLog：identityId", "id-1".equals(log.identityId()));
         check("OperationLog：userId", "u-1".equals(log.userId()));
         check("OperationLog：username", "alice".equals(log.username()));
@@ -343,56 +312,52 @@ public final class AuditDomainSmokeTest {
         check("OperationLog：requestUri 保留", "/api/users".equals(log.request().requestUri()));
         check("OperationLog：不广播", log.peekDomainEvents().isEmpty());
 
-        // tenantId 本体可空（平台级操作日志）
-        OperationLog platform = operationLog(newLogId("OP-2"), spec);
-        check("OperationLog：tenantId 本体可空", platform.tenantId() == null);
-
         // errorMsg 截断 2000
         String longMsg = "x".repeat(2500);
-        OperationLog truncated = OperationLog.create(new LogId("OP-3"), "t1", "id-1", "u-1", "alice",
+        OperationLog truncated = OperationLog.create(new LogId("OP-3"), "id-1", "u-1", "alice",
                 "user", "create", raw, "FAIL", longMsg, 1L, spec, NOW);
         check("OperationLog：errorMsg 截断到 2000", truncated.errorMsg().length() == 2000);
         check("OperationLog：errorMsg 短值不截断",
-                "boom".equals(OperationLog.create(new LogId("OP-4"), "t1", "id-1", "u-1", "alice",
+                "boom".equals(OperationLog.create(new LogId("OP-4"), "id-1", "u-1", "alice",
                         "user", "create", raw, "FAIL", "boom", 1L, spec, NOW).errorMsg()));
 
         // A23 款2 / V2.7：值域 {-1} ∪ [0,+∞)，-1 = 未知/未采集，0 = 真实瞬时
-        OperationLog unknown = OperationLog.create(new LogId("OP-U1"), "t1", "id-1", "u-1", "alice",
+        OperationLog unknown = OperationLog.create(new LogId("OP-U1"), "id-1", "u-1", "alice",
                 "user", "create", raw, "SUCCESS", "", -1L, spec, NOW);
         check("A23 款2：costMs=-1 未知哨兵放行", -1L == unknown.costMs());
         check("A23 款2：costMs=0 真实瞬时放行",
-                0L == OperationLog.create(new LogId("OP-U2"), "t1", "id-1", "u-1", "alice",
+                0L == OperationLog.create(new LogId("OP-U2"), "id-1", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", 0L, spec, NOW).costMs());
         check("A23 款2：costMs 正值放行（既有行为不变）", 8L == log.costMs());
         expectViolation("A23 款2：costMs < -1 拒绝(A8)", "A8", () ->
-                OperationLog.create(new LogId("OP-5"), "t1", "id-1", "u-1", "alice",
+                OperationLog.create(new LogId("OP-5"), "id-1", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", -2L, spec, NOW));
         expectViolation("A23 款2：更小负值拒绝(A8)", "A8", () ->
-                OperationLog.create(new LogId("OP-5b"), "t1", "id-1", "u-1", "alice",
+                OperationLog.create(new LogId("OP-5b"), "id-1", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", -999L, spec, NOW));
         expectViolation("A23 款2：restore 的 costMs < -1 同样拒绝(A8)", "A8", () ->
-                OperationLog.restore(new LogId("OP-5c"), "t1", "id-1", "u-1", "alice",
+                OperationLog.restore(new LogId("OP-5c"), "id-1", "u-1", "alice",
                         "user", "create", SanitizedRequest.of("/api/users", "POST", "***", "***", "***", "SH"),
                         "SUCCESS", "", -2L, NOW, 1L));
         // 终止型事实不重复校验，唯一落点是私有构造；-1 可穿透事实 → 落库链路
-        AuditLogAccessed unknownFact = new AuditLogAccessed("F-U", "PLATFORM", "id-1", "u-1", "alice",
+        AuditLogAccessed unknownFact = new AuditLogAccessed("F-U", "id-1", "u-1", "alice",
                 "audit", "query", SanitizedRequest.of("/api/logs", "GET", "***", "***", "***", "CN"),
-                "SUCCESS", -1L, "PLATFORM", "PLATFORM", NOW);
+                "SUCCESS", -1L, NOW);
         check("A23 款2：终止型事实携带 -1 不提前校验", -1L == unknownFact.costMs());
         check("A23 款2：appendFromAccess 落库后 -1 保持",
                 -1L == OperationLog.appendFromAccess(unknownFact).costMs());
         expectViolation("OperationLog：identityId 空白拒绝(A8)", "A8", () ->
-                OperationLog.create(new LogId("OP-6"), "t1", " ", "u-1", "alice",
+                OperationLog.create(new LogId("OP-6"), " ", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", 1L, spec, NOW));
         expectParam("OperationLog：空 logId 拒绝", () ->
-                OperationLog.create(null, "t1", "id-1", "u-1", "alice",
+                OperationLog.create(null, "id-1", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", 1L, spec, NOW));
         expectParam("OperationLog：空 spec 拒绝", () ->
-                OperationLog.create(new LogId("OP-7"), "t1", "id-1", "u-1", "alice",
+                OperationLog.create(new LogId("OP-7"), "id-1", "u-1", "alice",
                         "user", "create", raw, "SUCCESS", "", 1L, null, NOW));
 
         // restore 只读重建：不发事件、回填版本
-        OperationLog restored = OperationLog.restore(new LogId("OP-8"), "t1", "id-1", "u-1", "alice",
+        OperationLog restored = OperationLog.restore(new LogId("OP-8"), "id-1", "u-1", "alice",
                 "user", "create", SanitizedRequest.of("/api/users", "POST", "***", "***", "***", "SH"),
                 "SUCCESS", "", 1L, NOW, 42L);
         check("OperationLog：restore 回填 version", restored.version() == 42L);
@@ -404,12 +369,11 @@ public final class AuditDomainSmokeTest {
 
     private static void testLoginLog() {
         SanitizationSpec spec = strictSpec();
-        LoginLog log = LoginLog.create(new LogId("LG-1"), "id-1", "u-1", "alice", "t1",
+        LoginLog log = LoginLog.create(new LogId("LG-1"), "id-1", "u-1", "alice",
                 "AUDIT_ADMIN", "PASSWORD", "1.2.3.4", "UA-1", "SH", "SUCCESS", spec, NOW);
         check("LoginLog：identityId", "id-1".equals(log.identityId()));
         check("LoginLog：userId", "u-1".equals(log.userId()));
         check("LoginLog：username", "alice".equals(log.username()));
-        check("LoginLog：tenantId", "t1".equals(log.tenantId()));
         check("LoginLog：activeDuty", "AUDIT_ADMIN".equals(log.activeDuty()));
         check("LoginLog：loginType", "PASSWORD".equals(log.loginType()));
         check("LoginLog：resultStatus", "SUCCESS".equals(log.resultStatus()));
@@ -422,25 +386,22 @@ public final class AuditDomainSmokeTest {
                 log.identityId() != null && log.userId() != null && log.activeDuty() != null);
 
         // 换策略即换行为
-        LoginLog loose = LoginLog.create(new LogId("LG-2"), "id-1", "u-1", "alice", "t1",
+        LoginLog loose = LoginLog.create(new LogId("LG-2"), "id-1", "u-1", "alice",
                 "SYS_ADMIN", "PASSWORD", "1.2.3.4", "UA-1", "SH", "SUCCESS",
                 new SanitizationSpec(new FakePolicy(Set.of())), NOW);
         check("裁决A：换策略后 LoginLog ip 不脱敏", "1.2.3.4".equals(loose.ip()));
 
         expectViolation("LoginLog：identityId 空白拒绝(A8)", "A8", () ->
-                LoginLog.create(new LogId("LG-3"), " ", "u-1", "alice", "t1",
+                LoginLog.create(new LogId("LG-3"), " ", "u-1", "alice",
                         "SYS_ADMIN", "PASSWORD", "1.2.3.4", "UA", "SH", "SUCCESS", spec, NOW));
         expectViolation("LoginLog：userId 空白拒绝(A8)", "A8", () ->
-                LoginLog.create(new LogId("LG-4"), "id-1", " ", "alice", "t1",
+                LoginLog.create(new LogId("LG-4"), "id-1", " ", "alice",
                         "SYS_ADMIN", "PASSWORD", "1.2.3.4", "UA", "SH", "SUCCESS", spec, NOW));
         expectViolation("LoginLog：activeDuty 空白拒绝(A8)", "A8", () ->
-                LoginLog.create(new LogId("LG-5"), "id-1", "u-1", "alice", "t1",
+                LoginLog.create(new LogId("LG-5"), "id-1", "u-1", "alice",
                         " ", "PASSWORD", "1.2.3.4", "UA", "SH", "SUCCESS", spec, NOW));
-        expectViolation("LoginLog：tenantId 空白拒绝(A1)", "A1", () ->
-                LoginLog.create(new LogId("LG-6"), "id-1", "u-1", "alice", " ",
-                        "SYS_ADMIN", "PASSWORD", "1.2.3.4", "UA", "SH", "SUCCESS", spec, NOW));
 
-        LoginLog restored = LoginLog.restore(new LogId("LG-7"), "id-1", "u-1", "alice", "t1",
+        LoginLog restored = LoginLog.restore(new LogId("LG-7"), "id-1", "u-1", "alice",
                 "SYS_ADMIN", "PASSWORD", "***", "***", "SH", "SUCCESS", NOW, 7L);
         check("LoginLog：restore 回填 version", restored.version() == 7L);
         check("LoginLog：restore 不发事件", restored.peekDomainEvents().isEmpty());
@@ -468,7 +429,7 @@ public final class AuditDomainSmokeTest {
         check("AuditLogAccessed 无 source/isSelfAccess 判别字段",
                 !hasField(AuditLogAccessed.class, "source") && !hasField(AuditLogAccessed.class, "isSelfAccess"));
         check("AuditLogAccessed 无 eventId 字段", !hasField(AuditLogAccessed.class, "eventId"));
-        check("AuditLogAccessed 无 tenantId 之外的广播信封字段",
+        check("AuditLogAccessed 无 traceId 广播信封字段",
                 !hasField(AuditLogAccessed.class, "traceId"));
 
         // 所有值对象不可变
@@ -481,51 +442,43 @@ public final class AuditDomainSmokeTest {
     // ---------- C08：统一调用上下文协议（方案 A + 子决策 1 A） ----------
 
     private static void testC08CallContext() {
-        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN", "PLATFORM", "PLATFORM");
-        AuditReadContext composed = new AuditReadContext(full, "PLATFORM");
-        AuditReadContext legacy = ctx("AUDIT_ADMIN", "PLATFORM", "PLATFORM", "PLATFORM");
+        CallContext full = CallContext.of("id-1", "u-1", "alice", "AUDIT_ADMIN");
+        AuditReadContext composed = new AuditReadContext(full);
+        AuditReadContext legacy = ctx("AUDIT_ADMIN");
 
-        // ① 组合构造与 7 参便利重载是同一注入通道，不是第二套上下文
-        check("C08：组合构造与 7 参便利重载同值相等（同一注入通道）", composed.equals(legacy));
+        // ① 组合构造与四参便利重载是同一注入通道，不是第二套上下文
+        check("C08：组合构造与四参便利重载同值相等（同一注入通道）", composed.equals(legacy));
         check("C08：组合构造暴露同一份 CallContext", full.equals(composed.callContext()));
         check("C08：组合构造 getter 全量委派",
                 "id-1".equals(composed.requesterIdentityId())
                         && "u-1".equals(composed.requesterUserId())
                         && "alice".equals(composed.requesterUsername())
-                        && "AUDIT_ADMIN".equals(composed.requesterDuty())
-                        && "PLATFORM".equals(composed.dutyScope())
-                        && "PLATFORM".equals(composed.requesterTenantId()));
-        check("C08：组合构造声明字段恰好 2 个（CallContext + targetTenantId）",
-                AuditReadContext.class.getDeclaredFields().length == 2);
-        check("C08：targetTenantId 仍留在 A17 专用上下文",
-                "t1".equals(new AuditReadContext(full, "t1").targetTenantId()));
-        expectParam("C08：组合构造 null CallContext 拒绝", () -> new AuditReadContext(null, "t1"));
-        expectViolation("C08：组合构造空白 targetTenantId 拒绝(A17)", "A17",
-                () -> new AuditReadContext(full, " "));
+                        && "AUDIT_ADMIN".equals(composed.requesterDuty()));
+        check("C08：上下文声明字段恰好 1 个（CallContext）",
+                AuditReadContext.class.getDeclaredFields().length == 1);
+        expectParam("C08：组合构造 null CallContext 拒绝", () -> new AuditReadContext(null));
 
-        // ② 子决策 2「规约单点判定」：一致性判定仍在 A17 / A15 规约，不在载体
+        // ② 子决策 2「规约单点判定」：A17 判定仍在规约，不在载体
         AuditReadPermissionSpec spec = new AuditReadPermissionSpec();
-        check("C08：组合构造上下文经 A17 放行平台域读平台域", spec.isSatisfiedBy(composed));
-        check("C08：组合构造上下文经 A15 优先拒绝读真实租户",
-                !spec.isSatisfiedBy(new AuditReadContext(full, "t1")));
-        CallContext sys = CallContext.forSystemOperation(CallContext.PLATFORM, "PLATFORM");
-        AuditReadContext sysCtx = new AuditReadContext(sys, "PLATFORM");
+        check("C08：组合构造上下文经 A17 放行", spec.isSatisfiedBy(composed));
+        CallContext sys = CallContext.forSystemOperation();
+        AuditReadContext sysCtx = new AuditReadContext(sys);
         check("C08：系统态上下文可由载体构造（结构性自洽）", sys.isSystemTriggered());
         check("C08：系统态上下文由 A17 规约单点拒绝（requesterDuty 空串）",
                 !spec.isSatisfiedBy(sysCtx));
         check("C08：CallContext 无集合 / Map 字段（零硬编码）", noCollectionFields(CallContext.class));
 
         // ③ 事件契约红线：终止型事实带身份，但第 1~12 组领域事件仍恒空串
-        check("C08：DomainEvent 契约 identityId()/dutyScope() 恒空串（StubEvent 反证）",
-                "".equals(new StubEvent().identityId()) && "".equals(new StubEvent().dutyScope()));
+        check("C08：DomainEvent 契约 identityId() 恒空串（StubEvent 反证）",
+                "".equals(new StubEvent().identityId()));
         check("C08：终止型事实仍不实现 DomainEvent",
                 !DomainEvent.class.isAssignableFrom(AuditLogAccessed.class));
     }
 
     // ---------- 测试基建 ----------
 
-    private static AuditReadContext ctx(String duty, String scope, String requesterTenant, String targetTenant) {
-        return new AuditReadContext("id-1", "u-1", "alice", duty, scope, requesterTenant, targetTenant);
+    private static AuditReadContext ctx(String duty) {
+        return new AuditReadContext("id-1", "u-1", "alice", duty);
     }
 
     private static LogId newLogId(String v) {
@@ -541,15 +494,15 @@ public final class AuditDomainSmokeTest {
     }
 
     private static OperationLog operationLog(LogId id, SanitizationSpec spec) {
-        return OperationLog.create(id, null, "id-1", "u-1", "alice", "user", "create",
+        return OperationLog.create(id, "id-1", "u-1", "alice", "user", "create",
                 new RawRequest("/api/users", "POST", "token=secret", "9.9.9.9", "UA", "CN"),
                 "SUCCESS", "", 1L, spec, NOW);
     }
 
     private static AuditLogAccessed fact(String id) {
-        return new AuditLogAccessed(id, "PLATFORM", "id-1", "u-1", "alice",
+        return new AuditLogAccessed(id, "id-1", "u-1", "alice",
                 "audit", "query", SanitizedRequest.of("/api/logs", "GET", "***", "***", "***", "CN"),
-                "SUCCESS", 3L, "PLATFORM", "t1", NOW);
+                "SUCCESS", 3L, NOW);
     }
 
     /** 裁决 1 的假策略：哪些字段脱敏完全由构造参数决定 */
@@ -599,9 +552,7 @@ public final class AuditDomainSmokeTest {
         @Override public String eventType() { return "Stub"; }
         @Override public String aggregateType() { return "Stub"; }
         @Override public String aggregateId() { return "BAD"; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Instant occurredAt() { return NOW; }
         @Override public Map<String, Object> payload() { return Map.of(); }
     }

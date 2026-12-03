@@ -18,9 +18,8 @@ import java.util.Objects;
  *    防止策略收紧后残留旧明文。
  *
  * 【为何不 implements {@code Specification<T>}】本规约是「转换器 + 复核器」而非
- * 单一入参的布尔判定；与 config-service 的 {@code PlatformDomainConfigSpec}、
- * file-service 的 {@code PlatformDomainFileSpec} 同款，作为普通 final 领域规约类存在。
- * 三个具名规约中只有 {@link AuditReadPermissionSpec} 适合 {@code Specification<T>}。
+ * 单一入参的布尔判定，作为普通 final 领域规约类存在。
+ * 具名规约中只有 {@link AuditReadPermissionSpec} 适合 {@code Specification<T>}。
  *
  * 【禁令】禁止在本类或 {@link SanitizedRequest} 中硬编码字段名白名单 / 掩码规则；
  * 违者等于把部署参数写进领域语义标准（见交付说明「前置裁决」）。

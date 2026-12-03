@@ -3,7 +3,6 @@ package com.ontology.admin.auth.domain.model.member;
 import com.ontology.admin.auth.domain.event.MemberEvents;
 import com.ontology.admin.auth.domain.model.shared.IdentityId;
 import com.ontology.admin.auth.domain.model.shared.OrgId;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.model.shared.UserId;
 import com.ontology.admin.auth.domain.specification.AuthSpecifications;
 import com.ontology.admin.common.domain.AggregateRoot;
@@ -13,12 +12,12 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * User —— 租户成员聚合根（本体 V2.0 Class: User，别名 TenantMembership）。
+ * User —— 成员聚合根（本体 V3.0 单租户 Class: User）。
  *
  * 不变量：
- *  - A1：必属唯一租户（含 PLATFORM 哨兵域）；orgId 必须同租户（平台域取 PLATFORM_ORG）；
- *  - A13：username 租户内唯一；
+ *  - A13：username 全局唯一；
  *  - A11：ACTIVE↔DISABLED、ACTIVE→LOCKED→ACTIVE 状态机在聚合内；
+ *  - orgId 必填，单租户下取根组织哨兵；
  *  - V2.0：userType 收敛为 NORMAL，管理员身份唯一来源 = Role（A4-2）。
  *
  * 注意：assignRole() 已移除（审计报告 P1-8）—— 授权动作唯一归属 Permission 上下文，
@@ -27,18 +26,16 @@ import java.util.Objects;
 public final class User extends AggregateRoot<UserId> {
 
     private final IdentityId identityId;
-    private final TenantId tenantId;
     private final String username;
     private String nickname;
     private OrgId orgId;
     private MemberStatus status;
     private Instant lockedUntil;
 
-    private User(UserId id, IdentityId identityId, TenantId tenantId, String username,
+    private User(UserId id, IdentityId identityId, String username,
                  String nickname, OrgId orgId, MemberStatus status, Instant lockedUntil) {
         super(id);
         this.identityId = Objects.requireNonNull(identityId);
-        this.tenantId = Objects.requireNonNull(tenantId);
         this.username = Objects.requireNonNull(username);
         this.nickname = Objects.requireNonNull(nickname);
         this.orgId = Objects.requireNonNull(orgId);
@@ -47,26 +44,24 @@ public final class User extends AggregateRoot<UserId> {
     }
 
     /**
-     * 入住租户（邀请入住 / 租户初始化 Saga 共用）。
-     * A1 / A13 校验在聚合内完成，不做"先建再补"的半成品状态。
+     * 创建成员（邀请入住 / 初始化共用）。
+     * A13 校验在聚合内完成，不做"先建再补"的半成品状态。
      */
-    public static User joinTenant(UserId id, IdentityId identityId, TenantId tenantId,
+    public static User createUser(UserId id, IdentityId identityId,
                                   String username, String nickname, OrgId orgId,
-                                  AuthSpecifications.UsernameUniqueInTenantSpec usernameSpec,
-                                  AuthSpecifications.MemberOrgTenantMatchSpec orgSpec) {
-        usernameSpec.check(new AuthSpecifications.UsernameCandidate(tenantId, username), "A13");
-        orgSpec.check(new AuthSpecifications.OrgCandidate(tenantId, orgId), "A1");
-        User user = new User(id, identityId, tenantId, username, nickname, orgId,
+                                  AuthSpecifications.UsernameUniqueSpec usernameSpec) {
+        usernameSpec.check(new AuthSpecifications.UsernameCandidate(username), "A13");
+        User user = new User(id, identityId, username, nickname, orgId,
                 MemberStatus.ACTIVE, null);
         user.registerEvent(new MemberEvents.MemberJoined(
-                id.value(), identityId.value(), tenantId.value(), orgId.value(), Instant.now()));
+                id.value(), identityId.value(), orgId.value(), Instant.now()));
         return user;
     }
 
-    public static User restore(UserId id, IdentityId identityId, TenantId tenantId,
+    public static User restore(UserId id, IdentityId identityId,
                                String username, String nickname, OrgId orgId,
                                MemberStatus status, Instant lockedUntil, long version) {
-        User user = new User(id, identityId, tenantId, username, nickname, orgId, status, lockedUntil);
+        User user = new User(id, identityId, username, nickname, orgId, status, lockedUntil);
         user.restoreVersion(version);
         return user;
     }
@@ -87,7 +82,7 @@ public final class User extends AggregateRoot<UserId> {
         transitTo(MemberStatus.LOCKED);
         this.lockedUntil = until;
         registerEvent(new MemberEvents.UserLocked(id().value(), identityId.value(),
-                tenantId.value(), until, Instant.now()));
+                until, Instant.now()));
     }
 
     /** 超时自动解锁：发 UserUnlocked（审计报告 P2-3 补齐） */
@@ -98,7 +93,7 @@ public final class User extends AggregateRoot<UserId> {
         transitTo(MemberStatus.ACTIVE);
         this.lockedUntil = null;
         registerEvent(new MemberEvents.UserUnlocked(id().value(), identityId.value(),
-                tenantId.value(), Instant.now()));
+                Instant.now()));
     }
 
     public void disable() { transitTo(MemberStatus.DISABLED); }
@@ -116,7 +111,6 @@ public final class User extends AggregateRoot<UserId> {
     }
 
     public IdentityId identityId() { return identityId; }
-    public TenantId tenantId() { return tenantId; }
     public String username() { return username; }
     public String nickname() { return nickname; }
     public OrgId orgId() { return orgId; }

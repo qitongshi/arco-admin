@@ -3,7 +3,6 @@ package com.ontology.admin.auth.domain.service;
 import com.ontology.admin.auth.domain.model.session.DutySeparationMatrix;
 import com.ontology.admin.auth.domain.model.shared.ActiveDuty;
 import com.ontology.admin.auth.domain.model.shared.AdminDutyType;
-import com.ontology.admin.auth.domain.model.shared.DutyScope;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 
 import java.util.EnumSet;
@@ -13,12 +12,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * DutySeparationSpec —— 三权分立领域服务（本体 A16）。
+ * DutySeparationSpec —— 三权分立领域服务（本体 A16，V3.0 单租户全局静态互斥）。
  *
  * 业务规则放在领域服务而非应用服务：
- *  - 平台层静态互斥：授予前校验，冲突则拒绝（由 Permission 上下文在 RoleGranted 前置调用，
- *    并发布 DutyConflictRejected）；
- *  - 租户层动态互斥：允许兼任但需平台 SEC_ADMIN 审批，且单会话单 ActiveDuty。
+ *  - 全局静态互斥：授予前校验，同一自然人不得兼任两员，冲突则拒绝；
+ *  - 单会话单 ActiveDuty：兼任身份的激活由调用方显式指定。
  */
 public final class DutySeparationSpec {
 
@@ -30,30 +28,23 @@ public final class DutySeparationSpec {
         this.assignmentPort = Objects.requireNonNull(assignmentPort);
     }
 
-    /** 授予三员角色前的校验；违反 A16 直接抛领域异常（附公理编号） */
-    public void assertGrantAllowed(String identityId, String tenantId,
-                                   DutyScope scope, AdminDutyType targetDuty) {
-        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId, tenantId);
+    /** 授予三员身份前的校验；违反 A16 直接抛领域异常（附公理编号） */
+    public void assertGrantAllowed(String identityId, AdminDutyType targetDuty) {
+        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId);
         Set<AdminDutyType> heldTypes = held.stream()
-                .filter(d -> d.scope() == scope)
                 .map(ActiveDuty::duty)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(AdminDutyType.class)));
         heldTypes.add(targetDuty);
 
-        if (scope == DutyScope.PLATFORM && matrix.conflictsAtPlatform(heldTypes)) {
+        if (matrix.conflicts(heldTypes)) {
             throw new DomainRuleViolation("A16",
-                    "平台层三员须由不同自然人担任，冲突: " + heldTypes);
-        }
-        if (scope == DutyScope.TENANT && heldTypes.size() > 1
-                && !assignmentPort.isConcurrentDutyApproved(identityId, tenantId)) {
-            throw new DomainRuleViolation("A16",
-                    "租户层兼任三员须经平台安全管理员审批: " + identityId);
+                    "三员须由不同自然人担任，冲突: " + heldTypes);
         }
     }
 
     /** 会话切换履职身份时的校验：目标必须是该自然人已持有的身份 */
-    public void assertSwitchAllowed(String identityId, String tenantId, ActiveDuty target) {
-        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId, tenantId);
+    public void assertSwitchAllowed(String identityId, ActiveDuty target) {
+        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId);
         boolean owned = held.stream().anyMatch(d -> d.equals(target));
         if (!owned) {
             throw new DomainRuleViolation("A16",
@@ -63,12 +54,11 @@ public final class DutySeparationSpec {
 
     /**
      * 登录时确定激活的履职身份（A16 编排规则，判定在领域服务内）。
-     *  - 平台层：单自然人只有一员，直接返回；
-     *  - 租户层：多身份兼任时，必须由调用方显式指定 requestedDuty，否则拒绝
-     *    （强制"同一会话只激活一个 ActiveDuty"）。
+     * 兼任多身份时必须由调用方显式指定 requestedDuty，否则拒绝
+     * （强制"同一会话只激活一个 ActiveDuty"）。
      */
-    public ActiveDuty resolveOnLogin(String identityId, String tenantId, AdminDutyType requestedDuty) {
-        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId, tenantId);
+    public ActiveDuty resolveOnLogin(String identityId, AdminDutyType requestedDuty) {
+        List<ActiveDuty> held = assignmentPort.dutiesOf(identityId);
         if (held.isEmpty()) return null;   // 普通成员无履职身份
         if (held.size() == 1) return held.get(0);
 

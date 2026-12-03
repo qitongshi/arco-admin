@@ -6,7 +6,6 @@ import com.ontology.admin.auth.domain.model.shared.ActiveDuty;
 import com.ontology.admin.auth.domain.model.shared.AdminDutyType;
 import com.ontology.admin.auth.domain.model.shared.IdentityId;
 import com.ontology.admin.auth.domain.model.shared.PermKey;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.model.shared.UserId;
 import com.ontology.admin.auth.domain.service.DutySeparationSpec;
 import com.ontology.admin.auth.domain.service.Ports;
@@ -46,33 +45,33 @@ public final class SessionMaterializer {
         this.ids = Objects.requireNonNull(ids);
     }
 
-    /** A16：登录/切换租户时确定唯一 ActiveDuty；普通成员返回 null */
-    public ActiveDuty resolveDuty(IdentityId identityId, TenantId tenantId, AdminDutyType requested) {
-        return dutySpec.resolveOnLogin(identityId.value(), tenantId.value(), requested);
+    /** A16：登录时确定唯一 ActiveDuty；普通成员返回 null */
+    public ActiveDuty resolveDuty(IdentityId identityId, AdminDutyType requested) {
+        return dutySpec.resolveOnLogin(identityId.value(), requested);
     }
 
     /** 前端履职切换器数据源（不含未持有的身份） */
-    public List<String> availableDuties(IdentityId identityId, TenantId tenantId) {
-        return duties.dutiesOf(identityId.value(), tenantId.value()).stream()
+    public List<String> availableDuties(IdentityId identityId) {
+        return duties.dutiesOf(identityId.value()).stream()
                 .map(d -> d.duty().name())
                 .distinct()
                 .toList();
     }
 
     /** A3：权限并集，Auth 上下文不自行计算 */
-    public Set<PermKey> collectPermissions(UserId userId, TenantId tenantId) {
-        return grants.collect(userId.value(), tenantId);
+    public Set<PermKey> collectPermissions(UserId userId) {
+        return grants.collect(userId.value());
     }
 
-    public long currentVersion(TenantId tenantId) {
-        return versions.current(tenantId);
+    public long currentVersion() {
+        return versions.current();
     }
 
     /** 一次性签发服务端会话态：无半成品状态，签发后即可被 A14 复核 */
-    public SessionState issue(IdentityId identityId, TenantId tenantId, UserId userId,
+    public SessionState issue(IdentityId identityId, UserId userId,
                               AdminDutyType requestedDuty) {
-        ActiveDuty active = resolveDuty(identityId, tenantId, requestedDuty);
-        return SessionState.issue(new SessionId(ids.nextId()), identityId, tenantId, userId,
-                active, collectPermissions(userId, tenantId), currentVersion(tenantId));
+        ActiveDuty active = resolveDuty(identityId, requestedDuty);
+        return SessionState.issue(new SessionId(ids.nextId()), identityId, userId,
+                active, collectPermissions(userId), currentVersion());
     }
 }

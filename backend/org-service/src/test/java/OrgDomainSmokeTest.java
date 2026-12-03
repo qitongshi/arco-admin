@@ -15,8 +15,8 @@ import java.util.Set;
 
 /**
  * org-service domain 层冒烟测试（纯 main，不依赖 JUnit / Spring）。
- * 覆盖 A1 / A4-2 / **A20（单父树无环与物化路径完整性）** / A7 / A15 与建模文档 §4 四条不变量。
- * 【V2.3】原挂 A5 的树约束期望 axiom 全部改为 A20；A1 / A15 / A7 用例不变。
+ * 覆盖 **A20（单父树无环、全局唯一根与物化路径完整性）** / A7 与建模文档 §4 四条不变量。
+ * 【V2.3】原挂 A5 的树约束期望 axiom 全部改为 A20；A7 用例不变。
  * 【V2.4】新增派生有效态（B2）、祖先链完整性、R1 结构层前置判定、
  * 以及「零状态写入 / 零新增事件 / 无 enable()」的业务行为零变更证据。
  */
@@ -27,11 +27,11 @@ public final class OrgDomainSmokeTest {
 
     public static void main(String[] args) {
         testOrgPath();
-        testCreateRootAndPlatformSentinel();
+        testCreateRoot();
         testCreateChild();
         testDisableAndDeleteA7();
         testMoveSubtree();
-        testCycleAndTenantGuard();
+        testCycleAndRootGuard();
         testEvents();
         testEffectiveStatusValueObject();
         testEffectiveStatusResolver();
@@ -78,13 +78,13 @@ public final class OrgDomainSmokeTest {
         check("subtreeLikePrefix 达梦/MySQL 通用", "/O1/O5/%".equals(child.subtreeLikePrefix()));
         check("LIKE_ESCAPE_CHAR 为反斜杠", OrgPath.LIKE_ESCAPE_CHAR == '\\');
 
-        // A4-2 哨兵含 '_'：结构合法，但 LIKE 前缀必须转义，否则 '_' 成单字符通配
-        OrgPath sentinelPath = OrgPath.root(OrgId.platformRoot());
-        check("哨兵路径 /PLATFORM_ORG/ 合法", "/PLATFORM_ORG/".equals(sentinelPath.value()));
-        check("哨兵 LIKE 前缀转义下划线",
-                "/PLATFORM\\_ORG/%".equals(sentinelPath.subtreeLikePrefix()));
-        check("转义后不再误匹配 /PLATFORMXORG/",
-                !"/PLATFORMXORG/".matches(toRegex(sentinelPath.subtreeLikePrefix())));
+        // 下划线是合法 orgId 段，但 LIKE 前缀必须转义，否则 '_' 成单字符通配
+        OrgPath underscorePath = OrgPath.root(new OrgId("A_B"));
+        check("含下划线的路径合法", "/A_B/".equals(underscorePath.value()));
+        check("LIKE 前缀转义下划线",
+                "/A\\_B/%".equals(underscorePath.subtreeLikePrefix()));
+        check("转义后不再误匹配 /AXB/",
+                !"/AXB/".matches(toRegex(underscorePath.subtreeLikePrefix())));
         check("含 % 的段同样转义",
                 "/A\\%B/%".equals(new OrgPath("/A%B/").subtreeLikePrefix()));
 
@@ -100,51 +100,35 @@ public final class OrgDomainSmokeTest {
                 () -> grand.rebase(new OrgPath("/X/"), newParent));
     }
 
-    // ---------- 根组织与平台哨兵 ----------
+    // ---------- 根组织 ----------
 
-    private static void testCreateRootAndPlatformSentinel() {
-        TenantId t1 = new TenantId("T1");
+    private static void testCreateRoot() {
         Organization root = Organization.createRoot(
-                new OrgId("O1"), t1, "总部", 0, "U1", NOW);
+                new OrgId("O1"), "总部", 0, "U1", NOW);
 
         check("根组织 parentId=null", root.parentId() == null);
         check("根组织 isRoot", root.isRoot());
         check("根组织 orgPath=/O1/", "/O1/".equals(root.orgPath().value()));
         check("根组织默认 ENABLED", root.status() == OrgStatus.ENABLED && root.isEnabled());
-        check("根组织非平台哨兵", !root.isPlatformSentinel());
 
         List<DomainEvent> events = root.pullDomainEvents();
         check("createRoot 发 2 类事件", events.size() == 2);
         check("createRoot 含 OrgCreated", events.get(0) instanceof OrgEvents.OrgCreated);
         check("createRoot 含 OrgTreeChanged", events.get(1) instanceof OrgEvents.OrgTreeChanged);
         OrgEvents.OrgCreated created = (OrgEvents.OrgCreated) events.get(0);
-        check("OrgCreated.rootOrgId 供 Saga 回填", "O1".equals(created.rootOrgId()));
-        check("OrgCreated.tenantId 正确", "T1".equals(created.tenantId()));
+        check("OrgCreated.rootOrgId 为自身", "O1".equals(created.rootOrgId()));
+        check("OrgCreated.parentId 为空串", "".equals(created.parentId()));
         check("pullDomainEvents 一次性", root.pullDomainEvents().isEmpty());
-
-        Organization sentinel = Organization.platformSentinel();
-        check("哨兵 orgId=PLATFORM_ORG", sentinel.id().isPlatformOrg());
-        check("哨兵 tenantId=PLATFORM", sentinel.tenantId().isPlatformDomain());
-        check("哨兵识别 isPlatformSentinel", sentinel.isPlatformSentinel());
-        check("哨兵 orgPath=/PLATFORM_ORG/", "/PLATFORM_ORG/".equals(sentinel.orgPath().value()));
-        expectViolation("哨兵禁止停用(A15)", "A15", () -> sentinel.disable(NOW));
-        expectViolation("哨兵禁止删除(A15)", "A15",
-                () -> sentinel.markDeleted(new OrgDeletableSpec(new RefPort()), NOW));
-        check("哨兵构造不发事件", sentinel.peekDomainEvents().isEmpty());
-
-        expectViolation("普通创建流程禁止占用 PLATFORM 哨兵", "A4-2",
-                () -> Organization.createRoot(OrgId.platformRoot(), t1, "x", 0, null, NOW));
     }
 
     // ---------- 子组织 ----------
 
     private static void testCreateChild() {
-        Organization root = org("O1", "T1", null);
+        Organization root = org("O1", null);
         Organization child = root.createChild(new OrgId("O5"), "研发部", 1, "U2", NOW);
 
         check("子组织 parentId=O1", "O1".equals(child.parentId().value()));
         check("子组织 orgPath=/O1/O5/", "/O1/O5/".equals(child.orgPath().value()));
-        check("子组织与父同租户", "T1".equals(child.tenantId().value()));
         check("子组织非根", !child.isRoot());
 
         OrgEvents.OrgCreated ev = (OrgEvents.OrgCreated) child.pullDomainEvents().get(0);
@@ -157,7 +141,7 @@ public final class OrgDomainSmokeTest {
         expectViolation("子组织 ID 不得等于父", "A20",
                 () -> root.createChild(new OrgId("O1"), "x", 0, null, NOW));
 
-        Organization disabled = org("O2", "T1", null);
+        Organization disabled = org("O2", null);
         disabled.disable(NOW);
         expectViolation("已停用组织不得挂载新子组织", "A20",
                 () -> disabled.createChild(new OrgId("O3"), "x", 0, null, NOW));
@@ -166,7 +150,7 @@ public final class OrgDomainSmokeTest {
     // ---------- A7 停用与删除 ----------
 
     private static void testDisableAndDeleteA7() {
-        Organization org = org("O5", "T1", new OrgId("O1"));
+        Organization org = org("O5", new OrgId("O1"));
         org.disable(NOW);
         check("停用后状态 DISABLED", org.status() == OrgStatus.DISABLED);
         check("停用后 isEnabled=false", !org.isEnabled());
@@ -180,7 +164,7 @@ public final class OrgDomainSmokeTest {
 
         RefPort ref = new RefPort();
         OrgDeletableSpec spec = new OrgDeletableSpec(ref);
-        Organization leaf = org("O9", "T1", new OrgId("O1"));
+        Organization leaf = org("O9", new OrgId("O1"));
 
         ref.children = true;
         expectViolation("存在下级禁止物理删除(A7)", "A7", () -> leaf.markDeleted(spec, NOW));
@@ -205,7 +189,7 @@ public final class OrgDomainSmokeTest {
 
     private static void testMoveSubtree() {
         // 树：O1(根) → O5 → O12 / O13；O1 → O9
-        Organization root = org("O1", "T1", null);
+        Organization root = org("O1", null);
         Organization o5 = root.createChild(new OrgId("O5"), "研发部", 1, null, NOW);
         Organization o9 = root.createChild(new OrgId("O9"), "市场部", 2, null, NOW);
         Organization o12 = o5.createChild(new OrgId("O12"), "后端组", 1, null, NOW);
@@ -248,10 +232,10 @@ public final class OrgDomainSmokeTest {
                 "/O1/O9/O5/%".equals(o5.orgPath().subtreeLikePrefix()));
     }
 
-    // ---------- 防环 / 同租户 / 根约束 ----------
+    // ---------- 防环 / 根约束 ----------
 
-    private static void testCycleAndTenantGuard() {
-        Organization root = org("O1", "T1", null);
+    private static void testCycleAndRootGuard() {
+        Organization root = org("O1", null);
         Organization o5 = root.createChild(new OrgId("O5"), "研发部", 1, null, NOW);
         Organization o12 = o5.createChild(new OrgId("O12"), "后端组", 1, null, NOW);
         Organization o9 = root.createChild(new OrgId("O9"), "市场部", 2, null, NOW);
@@ -268,24 +252,15 @@ public final class OrgDomainSmokeTest {
         expectViolation("newParent=null 禁止(A20 唯一根)", "A20",
                 () -> service.moveSubtree(o5, null, List.of(), NOW));
 
-        Organization otherTenant = org("X9", "T2", new OrgId("X1"));
-        expectViolation("跨租户移动(A1)", "A1",
-                () -> service.moveSubtree(o5, otherTenant, List.of(), NOW));
-
         expectViolation("根组织禁止移动(A20 唯一根)", "A20",
                 () -> service.moveSubtree(root, o9, List.of(), NOW));
 
-        Organization sentinel = Organization.platformSentinel();
-        Organization sentinelChild = org("P2", "PLATFORM", OrgId.platformRoot());
-        expectViolation("平台哨兵参与移动(A15)", "A15",
-                () -> service.moveSubtree(sentinelChild, sentinel, List.of(), NOW));
-
         // 脏数据：传入的后代不属于被移动子树
-        Organization stranger = org("O99", "T1", new OrgId("O1"));
+        Organization stranger = org("O99", new OrgId("O1"));
         expectViolation("子树节点不属于被移动节点(A20)", "A20",
                 () -> service.moveSubtree(o5, o9, List.of(stranger), NOW));
 
-        // 同租户移动后防环仍成立（O9 不在 O5 子树内）
+        // 合法移动后防环仍成立（O9 不在 O5 子树内）
         OrgTreeService.MoveResult ok = service.moveSubtree(o5, o9, List.of(), NOW);
         check("合法移动放行", ok.size() == 1 && "/O1/O9/O5/".equals(o5.orgPath().value()));
     }
@@ -294,11 +269,11 @@ public final class OrgDomainSmokeTest {
 
     private static void testEvents() {
         Organization root = Organization.createRoot(
-                new OrgId("O1"), new TenantId("T1"), "总部", 0, null, NOW);
+                new OrgId("O1"), "总部", 0, null, NOW);
         List<DomainEvent> events = root.peekDomainEvents();
         for (DomainEvent e : events) {
             check("事件 aggregateType=Organization", "Organization".equals(e.aggregateType()));
-            check("事件 tenantId 非空", "T1".equals(e.tenantId()));
+            check("事件 identityId 为空串", "".equals(e.identityId()));
             check("事件 occurredAt 非空", e.occurredAt() != null);
             check("事件 payload 非空", !e.payload().isEmpty());
             check("事件不含 passwordHash 类私密字段",
@@ -347,18 +322,18 @@ public final class OrgDomainSmokeTest {
                 OrgStatus.values().length == 2);
     }
 
-    /** Resolver：AND 派生、平台哨兵豁免、只读零副作用 */
+    /** Resolver：AND 派生、只读零副作用 */
     private static void testEffectiveStatusResolver() {
         OrgEffectiveStatusResolver resolver = new OrgEffectiveStatusResolver();
-        Organization root = node("O1", "T1", "/O1/", OrgStatus.ENABLED);
-        Organization mid = node("O5", "T1", "/O1/O5/", OrgStatus.ENABLED);
-        Organization leaf = node("O12", "T1", "/O1/O5/O12/", OrgStatus.ENABLED);
+        Organization root = node("O1", "/O1/", OrgStatus.ENABLED);
+        Organization mid = node("O5", "/O1/O5/", OrgStatus.ENABLED);
+        Organization leaf = node("O12", "/O1/O5/O12/", OrgStatus.ENABLED);
 
         EffectiveOrgStatus allOn = resolver.resolve(leaf, List.of(root, mid));
         check("全链 ENABLED ⇒ 派生 ENABLED", allOn.isEnabled());
         check("全链启用不记录任何停用祖先", allOn.disabledAncestorIds().isEmpty());
 
-        Organization midOff = node("O5", "T1", "/O1/O5/", OrgStatus.DISABLED);
+        Organization midOff = node("O5", "/O1/O5/", OrgStatus.DISABLED);
         EffectiveOrgStatus cascaded = resolver.resolve(leaf, List.of(root, midOff));
         check("祖先停用 ⇒ 后代 effectiveStatus=DISABLED（B 的级联观感）", cascaded.isDisabled());
         check("级联仅记录停用的祖先 O5",
@@ -367,13 +342,13 @@ public final class OrgDomainSmokeTest {
                 leaf.status() == OrgStatus.ENABLED);
         check("派生不修改任何祖先的 status", midOff.status() == OrgStatus.DISABLED);
 
-        Organization bothOff = node("O5", "T1", "/O1/O5/", OrgStatus.DISABLED);
-        Organization rootOff = node("O1", "T1", "/O1/", OrgStatus.DISABLED);
+        Organization bothOff = node("O5", "/O1/O5/", OrgStatus.DISABLED);
+        Organization rootOff = node("O1", "/O1/", OrgStatus.DISABLED);
         check("多个祖先停用按根→父顺序全部记录",
                 resolver.resolve(leaf, List.of(rootOff, bothOff))
                         .disabledAncestorIds().equals(List.of("O1", "O5")));
 
-        Organization selfOff = node("O12", "T1", "/O1/O5/O12/", OrgStatus.DISABLED);
+        Organization selfOff = node("O12", "/O1/O5/O12/", OrgStatus.DISABLED);
         EffectiveOrgStatus selfResult = resolver.resolve(selfOff, List.of(root, mid));
         check("自身停用 ⇒ DISABLED", selfResult.isDisabled());
         check("自身停用时停用祖先列表为空（区分自停/连带）",
@@ -384,24 +359,18 @@ public final class OrgDomainSmokeTest {
         check("祖先链传 null 等价于空集合",
                 resolver.resolve(root, null).isEnabled());
 
-        Organization sentinel = Organization.platformSentinel();
-        check("平台哨兵恒 ENABLED（A15 豁免）",
-                resolver.resolve(sentinel, List.of()).isEnabled());
-        check("平台哨兵即使传入脏祖先链也豁免校验",
-                resolver.resolve(sentinel, List.of(midOff)).isEnabled());
-
         // 只读派生：不落库、不发事件、不参与状态流转（R1 语义的可验证部分）
         check("resolve 不给目标注册任何事件", leaf.peekDomainEvents().isEmpty());
         check("resolve 不给祖先注册任何事件", midOff.peekDomainEvents().isEmpty());
         check("resolve 不改变目标 isEnabled()（A2/A6/A14 不受影响）", leaf.isEnabled());
     }
 
-    /** 祖先链完整性 = 安全边界：缺段/多余/乱序/前缀不符/重复段/跨租户全部按数据损坏拒绝 */
+    /** 祖先链完整性 = 安全边界：缺段/多余/乱序/前缀不符/重复段全部按数据损坏拒绝 */
     private static void testEffectiveStatusAncestorChain() {
         OrgEffectiveStatusResolver resolver = new OrgEffectiveStatusResolver();
-        Organization root = node("O1", "T1", "/O1/", OrgStatus.ENABLED);
-        Organization mid = node("O5", "T1", "/O1/O5/", OrgStatus.ENABLED);
-        Organization leaf = node("O12", "T1", "/O1/O5/O12/", OrgStatus.ENABLED);
+        Organization root = node("O1", "/O1/", OrgStatus.ENABLED);
+        Organization mid = node("O5", "/O1/O5/", OrgStatus.ENABLED);
+        Organization leaf = node("O12", "/O1/O5/O12/", OrgStatus.ENABLED);
 
         expectViolation("祖先链缺段 ⇒ 数据损坏(A20)", "A20",
                 () -> resolver.resolve(leaf, List.of(root)));
@@ -411,16 +380,13 @@ public final class OrgDomainSmokeTest {
                 () -> resolver.resolve(leaf, List.of(mid, root)));
         expectViolation("祖先路径与目标前缀不符 ⇒ 数据损坏(A20)", "A20",
                 () -> resolver.resolve(leaf,
-                        List.of(node("O1", "T1", "/X/", OrgStatus.ENABLED), mid)));
+                        List.of(node("O1", "/X/", OrgStatus.ENABLED), mid)));
         expectViolation("祖先 orgPath 深度与序号不符 ⇒ 数据损坏(A20)", "A20",
                 () -> resolver.resolve(leaf,
-                        List.of(root, node("O5", "T1", "/O1/O5/O12/O5/", OrgStatus.ENABLED))));
-        expectViolation("祖先跨租户 ⇒ 拒绝(A1)", "A1",
-                () -> resolver.resolve(leaf,
-                        List.of(node("O1", "T2", "/O1/", OrgStatus.ENABLED), mid)));
+                        List.of(root, node("O5", "/O1/O5/O12/O5/", OrgStatus.ENABLED))));
         expectViolation("目标路径存在重复段 ⇒ 自环痕迹(A20)", "A20",
                 () -> resolver.resolve(
-                        node("O1", "T1", "/O1/O1/", OrgStatus.ENABLED),
+                        node("O1", "/O1/O1/", OrgStatus.ENABLED),
                         List.of(root)));
         expectViolation("祖先链含 null ⇒ 数据损坏(A20)", "A20",
                 () -> resolver.resolve(leaf, java.util.Arrays.asList(root, null)));
@@ -440,7 +406,7 @@ public final class OrgDomainSmokeTest {
                 () -> resolver.assertCanMoveInto(off));
 
         // createChild 6 参重载：父自身 ENABLED，但祖先链停用 ⇒ 仍禁止挂新子
-        Organization parent = org("O1", "T1", null);
+        Organization parent = org("O1", null);
         Organization child = parent.createChild(new OrgId("O5"), "研发部", 1, null, on, NOW);
         check("createChild 传入 ENABLED 派生态 ⇒ 放行", child != null);
         check("createChild 重载不改变原 5 参签名产物路径",
@@ -452,7 +418,7 @@ public final class OrgDomainSmokeTest {
                 parent.createChild(new OrgId("O7"), "老签名", 3, null, NOW) != null);
 
         // moveSubtree 5 参重载：显式传入有效停用态才拦截
-        Organization root = org("M1", "T1", null);
+        Organization root = org("M1", null);
         Organization src = root.createChild(new OrgId("M5"), "A", 1, null, NOW);
         Organization dst = root.createChild(new OrgId("M9"), "B", 2, null, NOW);
         Organization moving = src.createChild(new OrgId("M12"), "移动节点", 1, null, NOW);
@@ -468,7 +434,7 @@ public final class OrgDomainSmokeTest {
                 service.moveSubtree(moving, dst, List.of(), null, NOW).size() == 1);
 
         // 4 参兼容签名：V2.3 行为完全不变
-        Organization r2 = org("N1", "T1", null);
+        Organization r2 = org("N1", null);
         Organization s2 = r2.createChild(new OrgId("N5"), "A", 1, null, NOW);
         Organization d2 = r2.createChild(new OrgId("N9"), "B", 2, null, NOW);
         Organization m2 = s2.createChild(new OrgId("N12"), "移动节点", 1, null, NOW);
@@ -482,7 +448,7 @@ public final class OrgDomainSmokeTest {
 
     /** 零状态写入 / 零新增事件 / 无 enable() / 派生字段不落库不进事件 */
     private static void testZeroStateWriteAndNoEnable() {
-        Organization root = org("Z1", "T1", null);
+        Organization root = org("Z1", null);
         Organization mid = root.createChild(new OrgId("Z5"), "中层", 1, null, NOW);
         Organization leaf = mid.createChild(new OrgId("Z12"), "叶子", 1, null, NOW);
         for (Organization o : List.of(root, mid, leaf)) {
@@ -527,22 +493,21 @@ public final class OrgDomainSmokeTest {
     // ---------- 测试基建 ----------
 
     /** V2.4：构造任意深度 / 任意状态的组织节点，用于祖先链派生测试 */
-    private static Organization node(String id, String tenant, String path, OrgStatus status) {
-        return Organization.restore(new OrgId(id), new TenantId(tenant), null,
+    private static Organization node(String id, String path, OrgStatus status) {
+        return Organization.restore(new OrgId(id), null,
                 "组织-" + id, new OrgPath(path), 0, status, null, false, 0L);
     }
 
-    private static Organization org(String id, String tenant, OrgId parent) {
-        TenantId t = new TenantId(tenant);
+    private static Organization org(String id, OrgId parent) {
         if (parent == null) {
             Organization root = Organization.createRoot(
-                    new OrgId(id), t, "组织-" + id, 0, null, NOW);
+                    new OrgId(id), "组织-" + id, 0, null, NOW);
             root.pullDomainEvents();
             return root;
         }
         // 由父路径推导：父 orgId 即根；此处用 restore 构造任意深度节点
         OrgPath path = OrgPath.root(parent).child(new OrgId(id));
-        return Organization.restore(new OrgId(id), t, parent, "组织-" + id,
+        return Organization.restore(new OrgId(id), parent, "组织-" + id,
                 path, 0, OrgStatus.ENABLED, null, false, 0L);
     }
 
@@ -550,8 +515,8 @@ public final class OrgDomainSmokeTest {
         boolean children;
         boolean members;
 
-        @Override public boolean hasChildren(OrgId orgId, TenantId tenantId) { return children; }
-        @Override public boolean hasMembers(OrgId orgId, TenantId tenantId) { return members; }
+        @Override public boolean hasChildren(OrgId orgId) { return children; }
+        @Override public boolean hasMembers(OrgId orgId) { return members; }
     }
 
     /** 把 LIKE ? ESCAPE '\' 的前缀转成等价正则，用于验证转义后不会误匹配 */

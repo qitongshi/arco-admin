@@ -24,14 +24,8 @@ public interface DomainEvent {
     /** 产生事件的聚合 ID */
     String aggregateId();
 
-    /** 真实租户ID / PLATFORM / 空（平台级事件） */
-    String tenantId();
-
     /** 身份相关事件必填 */
     String identityId();
-
-    /** 三员相关事件必填：PLATFORM / TENANT */
-    String dutyScope();
 
     Instant occurredAt();
 

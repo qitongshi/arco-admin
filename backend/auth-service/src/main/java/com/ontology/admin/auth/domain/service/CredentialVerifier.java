@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * CredentialVerifier —— A2 认证前半段的领域服务。
- * 校验凭证与自然人状态；成员/租户状态由 SessionValiditySpec 在 A14 链路中继续校验。
+ * 校验凭证与自然人状态；成员状态由 SessionValiditySpec 在 A14 链路中继续校验。
  * 注意：这里不写"登录"编排（那是 application 层），只判定领域事实。
  */
 public final class CredentialVerifier {

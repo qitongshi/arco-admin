@@ -12,11 +12,11 @@ import java.util.regex.Pattern;
  *
  * 【P1-6 修复 / 术语同源】成员状态与自然人是两套独立状态机（A11），
  * 历史上曾残留 sys_user_status 一词，V2.0 统一为：
- *  - {@link #SYS_MEMBER_STATUS}  = sys_member_status   （User / 租户成员）
+ *  - {@link #SYS_MEMBER_STATUS}  = sys_member_status   （User / 系统用户）
  *  - {@link #SYS_IDENTITY_STATUS} = sys_identity_status （UserIdentity / 自然人）
  * 两者不得混淆、不得合并为同一 dictType（由 SystemStatusDictSeparationSpec 强制）。
  *
- * 【A9】平台级全局唯一（无 tenantId 维度），编码格式固定小写下划线，便于前端按 code 拉字典。
+ * 【A9】全局唯一，编码格式固定小写下划线，便于前端按 code 拉字典。
  */
 public final class DictCode implements ValueObject {
 

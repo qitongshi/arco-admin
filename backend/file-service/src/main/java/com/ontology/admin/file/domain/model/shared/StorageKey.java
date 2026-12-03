@@ -8,16 +8,8 @@ import java.util.Objects;
 /**
  * StorageKey —— 对象存储定位（建模 §6 值对象：bucket + objectKey）。
  *
- * 本体 FileResource.storageKey 只要求「只存元数据」且建模不变量要求
- * **「storageKey 含租户前缀」**（A1 租户隔离 / A15 平台域隔离的落地点）。
- *
- * 【裁决 A：前缀格式外置】「含租户前缀」是领域不变量，但前缀的**具体格式**
- * （{@code {tenantId}/...} 还是 {@code tenant/{tenantId}/...}、分隔符、层级数）
- * 属部署约定，本体未定义。本类只做存储键自身的安全合法性校验，
- * 「是否符合当前租户前缀规范」由
- * {@link com.ontology.admin.file.domain.service.StorageKeyTenantPrefixSpec}
- * 经 {@link com.ontology.admin.file.domain.service.Ports.StorageKeyPolicyPort} 注入判定。
- * 禁止在此处硬编码前缀模板。
+ * 本体 FileResource.storageKey 只要求「只存元数据」；本类只做存储键自身的
+ * 安全合法性校验，不附加任何前缀约定，也不硬编码前缀模板。
  *
  * 【安全底线（技术实现，非业务规则）】禁止路径穿越 {@code ..} 与前导 {@code /}，
  * 避免 objectKey 被构造成越权路径。

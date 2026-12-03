@@ -25,7 +25,7 @@ import java.util.Set;
  *
  * 承载：A7 内置字典禁物理删除、A9 引用项禁停用 + code 全局唯一、
  *       A18 系统状态字典值域固化、A19 字典项状态回流、P1-6 状态字典分型。
- * 【平台级全局】无 tenantId 维度；DictionaryChanged 为合并事实，前端缓存单一订阅点失效。
+ * 【全局共享】DictionaryChanged 为合并事实，前端缓存单一订阅点失效。
  */
 public final class DictionaryType extends AggregateRoot<DictTypeId> {
 

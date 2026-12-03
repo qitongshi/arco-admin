@@ -9,7 +9,7 @@ import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
-import { DICT_MEMBER_STATUS, PLATFORM_TENANT_ID } from '@/types/ontology';
+import { DICT_MEMBER_STATUS } from '@/types/ontology';
 import type { User, UserIdentity, Organization } from '@/types/ontology';
 
 export default function UserManage() {
@@ -54,10 +54,6 @@ export default function UserManage() {
       },
     },
     { title: '所属组织', dataIndex: 'orgId', width: 140, render: (v: string) => orgNameOf(v) },
-    {
-      title: '租户', dataIndex: 'tenantId', width: 120,
-      render: (v: string) => v === PLATFORM_TENANT_ID ? <Tag color="purple">平台域（哨兵）</Tag> : <Tag>{v}</Tag>,
-    },
     { title: '状态', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={v} /> },
     { title: 'userType', dataIndex: 'userType', width: 100, render: (v: string) => <Tag size="small">{v}</Tag> },
     {
@@ -95,8 +91,8 @@ export default function UserManage() {
   return (
     <PageContainer
       title="用户管理"
-      subtitle="本体概念：User（租户成员） / UserIdentity（自然人身份）"
-      axiomNote="A1：隔离边界是 User 而非 identityId；A13：username 租户内唯一、email/mobile 全局唯一；A11：ACTIVE↔DISABLED、ACTIVE→LOCKED→ACTIVE；passwordHash 永不出现在前端。"
+      subtitle="本体概念：User（系统成员） / UserIdentity（自然人身份）"
+      axiomNote="A1：成员与身份分层；A13：username / email / mobile 全局唯一；A11：ACTIVE↔DISABLED、ACTIVE→LOCKED→ACTIVE；passwordHash 永不出现在前端。"
       extra={
         <Permission permKey="system:user:create">
           <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增成员涉及身份注册 Saga，属 C19 生产适配器范围，本版未开放命令接口')}>新增用户</Button>
@@ -149,7 +145,6 @@ export default function UserManage() {
             { label: 'nickname', value: detail.nickname },
             { label: 'identityId', value: detail.identityId },
             { label: '身份状态', value: identityOf(detail.identityId)?.identityStatus ?? '—' },
-            { label: 'tenantId', value: detail.tenantId },
             { label: 'orgId', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
             { label: 'userType', value: detail.userType },
             { label: 'status', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },

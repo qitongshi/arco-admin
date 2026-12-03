@@ -8,12 +8,12 @@
  * 接入真实后端时整体替换 src/api 下的适配器即可，前端类型层无需改动。
  */
 import type {
-  User, UserIdentity, Tenant, Organization, Role, Permission, Menu,
+  User, UserIdentity, Organization, Role, Permission, Menu,
   DictionaryType, DictionaryItem, FileResource, OperationLog, LoginLog,
-  SystemConfig, SessionView, Package,
+  SystemConfig, SessionView, AdminDuty,
 } from '@/types/ontology';
 import {
-  PLATFORM_TENANT_ID, PLATFORM_ORG_ID, DICT_MEMBER_STATUS, DICT_IDENTITY_STATUS,
+  DICT_MEMBER_STATUS, DICT_IDENTITY_STATUS, DICT_COMMON_STATUS,
 } from '@/types/ontology';
 
 // ---------------------------------------------------------------------------
@@ -23,12 +23,11 @@ import {
 export const dictionaryTypes: DictionaryType[] = [
   { dictTypeId: 'dt-01', dictTypeCode: DICT_MEMBER_STATUS, dictTypeName: '成员状态', builtIn: true },
   { dictTypeId: 'dt-02', dictTypeCode: DICT_IDENTITY_STATUS, dictTypeName: '自然人状态', builtIn: true },
-  { dictTypeId: 'dt-03', dictTypeCode: 'sys_tenant_status', dictTypeName: '租户状态', builtIn: true },
+  { dictTypeId: 'dt-03', dictTypeCode: DICT_COMMON_STATUS, dictTypeName: '通用状态', builtIn: true },
   { dictTypeId: 'dt-04', dictTypeCode: 'sys_data_scope', dictTypeName: '数据权限范围', builtIn: true },
   { dictTypeId: 'dt-05', dictTypeCode: 'sys_admin_duty_type', dictTypeName: '三员类型', builtIn: true },
   { dictTypeId: 'dt-06', dictTypeCode: 'sys_perm_type', dictTypeName: '权限类型', builtIn: true },
   { dictTypeId: 'dt-07', dictTypeCode: 'sys_value_type', dictTypeName: '配置值类型', builtIn: true },
-  { dictTypeId: 'dt-08', dictTypeCode: 'sys_config_scope', dictTypeName: '配置作用域', builtIn: true },
   { dictTypeId: 'dt-09', dictTypeCode: 'sys_org_status', dictTypeName: '组织状态', builtIn: true },
   { dictTypeId: 'dt-10', dictTypeCode: 'biz_industry', dictTypeName: '所属行业', builtIn: false },
 ];
@@ -41,7 +40,7 @@ export const dictionaryItems: DictionaryItem[] = [
   // sys_identity_status（A18 固化）
   { dictItemId: 'di-04', dictTypeId: 'dt-02', itemLabel: '正常', itemValue: 'ACTIVE', sortOrder: 1, status: 'ENABLED' },
   { dictItemId: 'di-05', dictTypeId: 'dt-02', itemLabel: '停用', itemValue: 'DISABLED', sortOrder: 2, status: 'ENABLED' },
-  // sys_tenant_status
+  // sys_common_status
   { dictItemId: 'di-06', dictTypeId: 'dt-03', itemLabel: '启用', itemValue: 'ENABLED', sortOrder: 1, status: 'ENABLED' },
   { dictItemId: 'di-07', dictTypeId: 'dt-03', itemLabel: '停用', itemValue: 'DISABLED', sortOrder: 2, status: 'ENABLED' },
   // sys_data_scope（A6 语义，仅展示）
@@ -63,9 +62,6 @@ export const dictionaryItems: DictionaryItem[] = [
   { dictItemId: 'di-20', dictTypeId: 'dt-07', itemLabel: '数值', itemValue: 'NUMBER', sortOrder: 2, status: 'ENABLED' },
   { dictItemId: 'di-21', dictTypeId: 'dt-07', itemLabel: '布尔', itemValue: 'BOOLEAN', sortOrder: 3, status: 'ENABLED' },
   { dictItemId: 'di-22', dictTypeId: 'dt-07', itemLabel: 'JSON', itemValue: 'JSON', sortOrder: 4, status: 'ENABLED' },
-  // sys_config_scope（A10）
-  { dictItemId: 'di-23', dictTypeId: 'dt-08', itemLabel: '平台级', itemValue: 'PLATFORM', sortOrder: 1, status: 'ENABLED' },
-  { dictItemId: 'di-24', dictTypeId: 'dt-08', itemLabel: '租户级', itemValue: 'TENANT', sortOrder: 2, status: 'ENABLED' },
   // sys_org_status
   { dictItemId: 'di-25', dictTypeId: 'dt-09', itemLabel: '启用', itemValue: 'ENABLED', sortOrder: 1, status: 'ENABLED' },
   { dictItemId: 'di-26', dictTypeId: 'dt-09', itemLabel: '停用', itemValue: 'DISABLED', sortOrder: 2, status: 'ENABLED' },
@@ -89,8 +85,6 @@ export const permissions: Permission[] = [
   { permissionId: 'p-07', permKey: 'system:role:grant', permType: 'BUTTON', permName: '角色授权' },
   { permissionId: 'p-08', permKey: 'system:menu:list', permType: 'MENU', permName: '菜单管理' },
   { permissionId: 'p-09', permKey: 'system:menu:update', permType: 'BUTTON', permName: '编辑菜单' },
-  { permissionId: 'p-10', permKey: 'system:tenant:list', permType: 'MENU', permName: '租户管理' },
-  { permissionId: 'p-11', permKey: 'system:tenant:create', permType: 'BUTTON', permName: '新增租户' },
   { permissionId: 'p-12', permKey: 'system:dict:list', permType: 'MENU', permName: '字典管理' },
   { permissionId: 'p-13', permKey: 'system:dict:update', permType: 'BUTTON', permName: '维护字典' },
   { permissionId: 'p-14', permKey: 'system:org:list', permType: 'MENU', permName: '组织管理' },
@@ -118,28 +112,8 @@ export const menus: Menu[] = [
   { menuId: 'm-15', parentId: 'm-10', menuName: '字典管理', routePath: '/system/dict', componentPath: 'pages/system/dict', permKey: 'system:dict:list', sortOrder: 5, visible: true, status: 'ENABLED' },
   { menuId: 'm-16', parentId: 'm-10', menuName: '系统配置', routePath: '/system/config', componentPath: 'pages/system/config', permKey: 'system:config:list', sortOrder: 6, visible: true, status: 'ENABLED' },
   { menuId: 'm-17', parentId: 'm-10', menuName: '文件管理', routePath: '/system/file', componentPath: 'pages/system/file', permKey: 'system:file:list', sortOrder: 7, visible: true, status: 'ENABLED' },
-  { menuId: 'm-20', parentId: undefined, menuName: '平台管理', routePath: '/platform', componentPath: 'layout', sortOrder: 3, visible: true, status: 'ENABLED' },
-  { menuId: 'm-21', parentId: 'm-20', menuName: '租户管理', routePath: '/platform/tenant', componentPath: 'pages/platform/tenant', permKey: 'system:tenant:list', sortOrder: 1, visible: true, status: 'ENABLED' },
-  { menuId: 'm-30', parentId: undefined, menuName: '审计中心', routePath: '/audit', componentPath: 'layout', sortOrder: 4, visible: true, status: 'ENABLED' },
+  { menuId: 'm-30', parentId: undefined, menuName: '审计中心', routePath: '/audit', componentPath: 'layout', sortOrder: 3, visible: true, status: 'ENABLED' },
   { menuId: 'm-31', parentId: 'm-30', menuName: '操作日志', routePath: '/audit/log', componentPath: 'pages/audit/log', permKey: 'audit:log:list', sortOrder: 1, visible: true, status: 'ENABLED' },
-];
-
-// ---------------------------------------------------------------------------
-// 租户（A15：PLATFORM 哨兵域需从租户列表与审计统计中过滤）
-// ---------------------------------------------------------------------------
-
-export const tenants: Tenant[] = [
-  { tenantId: PLATFORM_TENANT_ID, tenantCode: 'PLATFORM', tenantName: '平台域（哨兵）', status: 'ENABLED', packageId: 'pkg-platform' },
-  { tenantId: 't-001', tenantCode: 'acme', tenantName: '安科科技有限公司', status: 'ENABLED', expireAt: '2027-12-31T00:00:00Z', packageId: 'pkg-enterprise' },
-  { tenantId: 't-002', tenantCode: 'bright', tenantName: '博睿教育集团', status: 'ENABLED', expireAt: '2026-06-30T00:00:00Z', packageId: 'pkg-standard' },
-  { tenantId: 't-003', tenantCode: 'novacore', tenantName: '诺瓦芯半导体', status: 'DISABLED', packageId: 'pkg-trial' },
-];
-
-export const packages: Package[] = [
-  { packageId: 'pkg-platform', packageName: '平台内置', capabilityQuota: {} },
-  { packageId: 'pkg-enterprise', packageName: '企业版', capabilityQuota: { maxUsers: 500, storageGB: 200 } },
-  { packageId: 'pkg-standard', packageName: '标准版', capabilityQuota: { maxUsers: 100, storageGB: 50 } },
-  { packageId: 'pkg-trial', packageName: '试用版', capabilityQuota: { maxUsers: 10, storageGB: 5 } },
 ];
 
 // ---------------------------------------------------------------------------
@@ -156,43 +130,35 @@ export const identities: UserIdentity[] = [
 ];
 
 export const organizations: Organization[] = [
-  { orgId: PLATFORM_ORG_ID, tenantId: PLATFORM_TENANT_ID, parentId: undefined, orgName: '平台根组织', orgPath: '/PLATFORM_ORG/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
-  { orgId: 'o-100', tenantId: 't-001', parentId: undefined, orgName: '安科科技', orgPath: '/o-100/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
-  { orgId: 'o-101', tenantId: 't-001', parentId: 'o-100', orgName: '研发中心', orgPath: '/o-100/o-101/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
-  { orgId: 'o-102', tenantId: 't-001', parentId: 'o-100', orgName: '市场部', orgPath: '/o-100/o-102/', sortOrder: 2, status: 'ENABLED', effectiveStatus: 'ENABLED' },
-  { orgId: 'o-103', tenantId: 't-001', parentId: 'o-101', orgName: '平台架构组', orgPath: '/o-100/o-101/o-103/', sortOrder: 1, status: 'DISABLED', effectiveStatus: 'DISABLED' },
-  { orgId: 'o-104', tenantId: 't-001', parentId: 'o-103', orgName: '已停用分支下级', orgPath: '/o-100/o-101/o-103/o-104/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'DISABLED' },
-  { orgId: 'o-200', tenantId: 't-002', parentId: undefined, orgName: '博睿教育', orgPath: '/o-200/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
+  { orgId: 'o-100', parentId: undefined, orgName: '安科科技（根组织）', orgPath: '/o-100/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
+  { orgId: 'o-101', parentId: 'o-100', orgName: '研发中心', orgPath: '/o-100/o-101/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'ENABLED' },
+  { orgId: 'o-102', parentId: 'o-100', orgName: '市场部', orgPath: '/o-100/o-102/', sortOrder: 2, status: 'ENABLED', effectiveStatus: 'ENABLED' },
+  { orgId: 'o-103', parentId: 'o-101', orgName: '基础架构组', orgPath: '/o-100/o-101/o-103/', sortOrder: 1, status: 'DISABLED', effectiveStatus: 'DISABLED' },
+  { orgId: 'o-104', parentId: 'o-103', orgName: '已停用分支下级', orgPath: '/o-100/o-101/o-103/o-104/', sortOrder: 1, status: 'ENABLED', effectiveStatus: 'DISABLED' },
 ];
 
 export const users: User[] = [
-  // 平台三员（3 个不同自然人，A16 静态互斥）
-  { userId: 'u-p01', identityId: 'id-001', tenantId: PLATFORM_TENANT_ID, orgId: PLATFORM_ORG_ID, username: 'sys_admin', nickname: '系统管理员', userType: 'NORMAL', status: 'ACTIVE' },
-  { userId: 'u-p02', identityId: 'id-002', tenantId: PLATFORM_TENANT_ID, orgId: PLATFORM_ORG_ID, username: 'sec_admin', nickname: '安全管理员', userType: 'NORMAL', status: 'ACTIVE' },
-  { userId: 'u-p03', identityId: 'id-003', tenantId: PLATFORM_TENANT_ID, orgId: PLATFORM_ORG_ID, username: 'audit_admin', nickname: '审计管理员', userType: 'NORMAL', status: 'ACTIVE' },
-  // 真实租户成员
-  { userId: 'u-001', identityId: 'id-004', tenantId: 't-001', orgId: 'o-101', username: 'zhangsan', nickname: '张三', userType: 'NORMAL', status: 'ACTIVE' },
-  { userId: 'u-002', identityId: 'id-005', tenantId: 't-001', orgId: 'o-102', username: 'lisi', nickname: '李四', userType: 'NORMAL', status: 'ACTIVE' },
-  { userId: 'u-003', identityId: 'id-006', tenantId: 't-002', orgId: 'o-200', username: 'wangwu', nickname: '王五', userType: 'NORMAL', status: 'DISABLED' },
+  // 三员（3 个不同自然人，A16 静态互斥）
+  { userId: 'u-p01', identityId: 'id-001', orgId: 'o-100', username: 'sys_admin', nickname: '系统管理员', userType: 'NORMAL', status: 'ACTIVE' },
+  { userId: 'u-p02', identityId: 'id-002', orgId: 'o-100', username: 'sec_admin', nickname: '安全管理员', userType: 'NORMAL', status: 'ACTIVE' },
+  { userId: 'u-p03', identityId: 'id-003', orgId: 'o-100', username: 'audit_admin', nickname: '审计管理员', userType: 'NORMAL', status: 'ACTIVE' },
+  // 普通成员
+  { userId: 'u-001', identityId: 'id-004', orgId: 'o-101', username: 'zhangsan', nickname: '张三', userType: 'NORMAL', status: 'ACTIVE' },
+  { userId: 'u-002', identityId: 'id-005', orgId: 'o-102', username: 'lisi', nickname: '李四', userType: 'NORMAL', status: 'ACTIVE' },
 ];
 
 // ---------------------------------------------------------------------------
-// 角色（风险第 4 条：前端按 dutyScope 分组；三员角色 builtIn 不参与常规角色列表）
+// 角色（三员角色 builtIn=true 不参与常规角色列表）
 // ---------------------------------------------------------------------------
 
 export const roles: Role[] = [
-  // 平台三员（builtIn=true）
-  { roleId: 'r-p01', tenantId: PLATFORM_TENANT_ID, roleName: '平台系统管理员', roleKey: 'PLATFORM_SYS_ADMIN', adminDutyType: 'SYS_ADMIN', dutyScope: 'PLATFORM', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
-  { roleId: 'r-p02', tenantId: PLATFORM_TENANT_ID, roleName: '平台安全管理员', roleKey: 'PLATFORM_SEC_ADMIN', adminDutyType: 'SEC_ADMIN', dutyScope: 'PLATFORM', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
-  { roleId: 'r-p03', tenantId: PLATFORM_TENANT_ID, roleName: '平台审计管理员', roleKey: 'PLATFORM_AUDIT_ADMIN', adminDutyType: 'AUDIT_ADMIN', dutyScope: 'PLATFORM', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
-  // 租户三员（builtIn=true）
-  { roleId: 'r-t01', tenantId: 't-001', roleName: '租户系统管理员', roleKey: 'TENANT_SYS_ADMIN', adminDutyType: 'SYS_ADMIN', dutyScope: 'TENANT', dataScope: 'DEPT_AND_CHILD', status: 'ENABLED', builtIn: true },
-  { roleId: 'r-t02', tenantId: 't-001', roleName: '租户安全管理员', roleKey: 'TENANT_SEC_ADMIN', adminDutyType: 'SEC_ADMIN', dutyScope: 'TENANT', dataScope: 'SELF', status: 'ENABLED', builtIn: true },
-  { roleId: 'r-t03', tenantId: 't-001', roleName: '租户审计管理员', roleKey: 'TENANT_AUDIT_ADMIN', adminDutyType: 'AUDIT_ADMIN', dutyScope: 'TENANT', dataScope: 'SELF', status: 'ENABLED', builtIn: true },
+  // 三员角色（builtIn=true）
+  { roleId: 'r-p01', roleName: '系统管理员', roleKey: 'SYS_ADMIN_ROLE', adminDutyType: 'SYS_ADMIN', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
+  { roleId: 'r-p02', roleName: '安全管理员', roleKey: 'SEC_ADMIN_ROLE', adminDutyType: 'SEC_ADMIN', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
+  { roleId: 'r-p03', roleName: '审计管理员', roleKey: 'AUDIT_ADMIN_ROLE', adminDutyType: 'AUDIT_ADMIN', dataScope: 'ALL', status: 'ENABLED', builtIn: true },
   // 常规角色
-  { roleId: 'r-001', tenantId: 't-001', roleName: '研发工程师', roleKey: 'DEV_ENGINEER', dataScope: 'SELF', status: 'ENABLED', builtIn: false },
-  { roleId: 'r-002', tenantId: 't-001', roleName: '部门主管', roleKey: 'DEPT_MANAGER', dataScope: 'DEPT_AND_CHILD', status: 'ENABLED', builtIn: false },
-  { roleId: 'r-003', tenantId: 't-002', roleName: '教务管理员', roleKey: 'ACADEMIC_ADMIN', dataScope: 'DEPT', status: 'ENABLED', builtIn: false },
+  { roleId: 'r-001', roleName: '研发工程师', roleKey: 'DEV_ENGINEER', dataScope: 'SELF', status: 'ENABLED', builtIn: false },
+  { roleId: 'r-002', roleName: '部门主管', roleKey: 'DEPT_MANAGER', dataScope: 'DEPT_AND_CHILD', status: 'ENABLED', builtIn: false },
 ];
 
 // ---------------------------------------------------------------------------
@@ -200,10 +166,9 @@ export const roles: Role[] = [
 // ---------------------------------------------------------------------------
 
 export const files: FileResource[] = [
-  { fileId: 'f-001', tenantId: 't-001', fileName: '需求规格说明书.pdf', storageKey: 't-001/docs/spec.pdf', mimeType: 'application/pdf', fileSize: 2_413_568, bizModule: 'DOC', uploadedBy: 'u-001' },
-  { fileId: 'f-002', tenantId: 't-001', fileName: '架构图.png', storageKey: 't-001/images/arch.png', mimeType: 'image/png', fileSize: 856_064, bizModule: 'DOC', uploadedBy: 'u-001' },
-  { fileId: 'f-003', tenantId: 't-001', fileName: '测试用例.xlsx', storageKey: 't-001/docs/cases.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileSize: 132_096, bizModule: 'QA', uploadedBy: 'u-002' },
-  { fileId: 'f-004', tenantId: 't-002', fileName: '排课表.csv', storageKey: 't-002/docs/schedule.csv', mimeType: 'text/csv', fileSize: 8_192, bizModule: 'EDU', uploadedBy: 'u-003' },
+  { fileId: 'f-001', fileName: '需求规格说明书.pdf', storageKey: 'docs/spec.pdf', mimeType: 'application/pdf', fileSize: 2_413_568, bizModule: 'DOC', uploadedBy: 'u-001' },
+  { fileId: 'f-002', fileName: '架构图.png', storageKey: 'images/arch.png', mimeType: 'image/png', fileSize: 856_064, bizModule: 'DOC', uploadedBy: 'u-001' },
+  { fileId: 'f-003', fileName: '测试用例.xlsx', storageKey: 'docs/cases.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileSize: 132_096, bizModule: 'QA', uploadedBy: 'u-002' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -211,52 +176,50 @@ export const files: FileResource[] = [
 // ---------------------------------------------------------------------------
 
 export const operationLogs: OperationLog[] = [
-  { logId: 'l-001', tenantId: 't-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统管理', operation: '查询用户列表', requestUri: '/api/users', httpMethod: 'GET', requestParams: '{"page":1}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 42, occurredAt: '2026-11-30 10:12:33' },
-  { logId: 'l-002', tenantId: 't-001', identityId: 'id-005', userId: 'u-002', username: 'lisi', module: '文件资源', operation: '上传文件', requestUri: '/api/files', httpMethod: 'POST', requestParams: '{"fileName":"cases.xlsx"}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 318, occurredAt: '2026-11-30 10:08:11' },
-  { logId: 'l-003', tenantId: 't-002', identityId: 'id-006', userId: 'u-003', username: 'wangwu', module: '认证', operation: '登录', requestUri: '/api/auth/login', httpMethod: 'POST', requestParams: '{"credential":"***"}', resultStatus: 'FAILED', errorMsg: '凭证校验失败（A2）', costMs: 96, occurredAt: '2026-11-30 09:57:02' },
-  { logId: 'l-004', tenantId: PLATFORM_TENANT_ID, identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', module: '审计中心', operation: '读取操作日志明细', requestUri: '/api/audit/logs/l-002', httpMethod: 'GET', requestParams: '{}', resultStatus: 'SUCCESS', errorMsg: '', costMs: -1, occurredAt: '2026-11-30 09:44:19' },
-  { logId: 'l-005', tenantId: 't-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统管理', operation: '停用组织节点', requestUri: '/api/orgs/o-103/disable', httpMethod: 'POST', requestParams: '{}', resultStatus: 'FAILED', errorMsg: '存在下级组织，禁止删除（A7）', costMs: 21, occurredAt: '2026-11-30 09:31:47' },
-  { logId: 'l-006', tenantId: 't-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统配置', operation: '修改配置值', requestUri: '/api/configs/c-001', httpMethod: 'PUT', requestParams: '{"configValue":"30"}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 0, occurredAt: '2026-11-30 09:15:28' },
+  { logId: 'l-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统管理', operation: '查询用户列表', requestUri: '/api/users', httpMethod: 'GET', requestParams: '{"page":1}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 42, occurredAt: '2026-11-30 10:12:33' },
+  { logId: 'l-002', identityId: 'id-005', userId: 'u-002', username: 'lisi', module: '文件资源', operation: '上传文件', requestUri: '/api/files', httpMethod: 'POST', requestParams: '{"fileName":"cases.xlsx"}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 318, occurredAt: '2026-11-30 10:08:11' },
+  { logId: 'l-003', identityId: 'id-006', userId: 'u-003', username: 'wangwu', module: '认证', operation: '登录', requestUri: '/api/auth/login', httpMethod: 'POST', requestParams: '{"credential":"***"}', resultStatus: 'FAILED', errorMsg: '凭证校验失败（A2）', costMs: 96, occurredAt: '2026-11-30 09:57:02' },
+  { logId: 'l-004', identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', module: '审计中心', operation: '读取操作日志明细', requestUri: '/api/audit/logs/l-002', httpMethod: 'GET', requestParams: '{}', resultStatus: 'SUCCESS', errorMsg: '', costMs: -1, occurredAt: '2026-11-30 09:44:19' },
+  { logId: 'l-005', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统管理', operation: '停用组织节点', requestUri: '/api/orgs/o-103/disable', httpMethod: 'POST', requestParams: '{}', resultStatus: 'FAILED', errorMsg: '存在下级组织，禁止删除（A7）', costMs: 21, occurredAt: '2026-11-30 09:31:47' },
+  { logId: 'l-006', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', module: '系统配置', operation: '修改配置值', requestUri: '/api/configs/c-001', httpMethod: 'PUT', requestParams: '{"configValue":"30"}', resultStatus: 'SUCCESS', errorMsg: '', costMs: 0, occurredAt: '2026-11-30 09:15:28' },
 ];
 
 export const loginLogs: LoginLog[] = [
-  { logId: 'll-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', tenantId: 't-001', activeDuty: 'SYS_ADMIN', loginType: 'PASSWORD', ip: '10.20.*.*', userAgent: 'Chrome/131', location: '内网', resultStatus: 'SUCCESS', occurredAt: '2026-11-30 09:02:14' },
-  { logId: 'll-002', identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', tenantId: PLATFORM_TENANT_ID, activeDuty: 'AUDIT_ADMIN', loginType: 'PASSWORD', ip: '10.20.*.*', userAgent: 'Chrome/131', location: '内网', resultStatus: 'SUCCESS', occurredAt: '2026-11-30 08:50:03' },
+  { logId: 'll-001', identityId: 'id-004', userId: 'u-001', username: 'zhangsan', activeDuty: 'SYS_ADMIN', loginType: 'PASSWORD', ip: '10.20.*.*', userAgent: 'Chrome/131', location: '内网', resultStatus: 'SUCCESS', occurredAt: '2026-11-30 09:02:14' },
+  { logId: 'll-002', identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', activeDuty: 'AUDIT_ADMIN', loginType: 'PASSWORD', ip: '10.20.*.*', userAgent: 'Chrome/131', location: '内网', resultStatus: 'SUCCESS', occurredAt: '2026-11-30 08:50:03' },
 ];
 
 // ---------------------------------------------------------------------------
-// 系统配置（C04：不持久化 tenantId）
+// 系统配置（C04：本体 §3 六属性保持不变）
 // ---------------------------------------------------------------------------
 
 export const systemConfigs: SystemConfig[] = [
-  { configId: 'c-001', configKey: 'login.maxRetry', configValue: '5', valueType: 'NUMBER', scope: 'PLATFORM', description: '登录最大重试次数' },
-  { configId: 'c-002', configKey: 'session.timeoutMinutes', configValue: '30', valueType: 'NUMBER', scope: 'PLATFORM', description: '会话超时（分钟）' },
-  { configId: 'c-003', configKey: 'file.uploadEnabled', configValue: 'true', valueType: 'BOOLEAN', scope: 'TENANT', description: '是否允许上传文件' },
-  { configId: 'c-004', configKey: 'ui.theme', configValue: 'light', valueType: 'STRING', scope: 'PLATFORM', description: '默认界面主题' },
-  { configId: 'c-005', configKey: 'password.policy', configValue: '{"minLength":12,"requireSpecial":true}', valueType: 'JSON', scope: 'PLATFORM', description: '密码策略' },
+  { configId: 'c-001', configKey: 'login.maxRetry', configValue: '5', valueType: 'NUMBER', description: '登录最大重试次数' },
+  { configId: 'c-002', configKey: 'session.timeoutMinutes', configValue: '30', valueType: 'NUMBER', description: '会话超时（分钟）' },
+  { configId: 'c-003', configKey: 'file.uploadEnabled', configValue: 'true', valueType: 'BOOLEAN', description: '是否允许上传文件' },
+  { configId: 'c-004', configKey: 'ui.theme', configValue: 'light', valueType: 'STRING', description: '默认界面主题' },
+  { configId: 'c-005', configKey: 'password.policy', configValue: '{"minLength":12,"requireSpecial":true}', valueType: 'JSON', description: '密码策略' },
 ];
 
 // ---------------------------------------------------------------------------
-// 会话视图（三种履职身份，用于演示 A17 审计独占读 / A15 平台域隔离）
+// 会话视图（三种履职身份，用于演示 A17 审计独占读）
 // ---------------------------------------------------------------------------
 
 export const demoSessions: Record<AdminDuty, SessionView> = {
   SYS_ADMIN: {
     identityId: 'id-001', userId: 'u-p01', username: 'sys_admin', nickname: '系统管理员',
-    activeTenantId: PLATFORM_TENANT_ID, tenantCode: 'PLATFORM',
-    activeDuty: 'SYS_ADMIN', dutyScope: 'PLATFORM', permVersion: 7,
+    activeDuty: 'SYS_ADMIN', permVersion: 7,
     // A17：SYS_ADMIN 对审计日志零读权限 → 不含 audit:log:list
     permKeys: [
       'system:user:list', 'system:user:create', 'system:user:update', 'system:user:disable',
-      'system:role:list', 'system:menu:list', 'system:tenant:list', 'system:tenant:create',
+      'system:role:list', 'system:menu:list',
       'system:dict:list', 'system:org:list', 'system:org:disable', 'system:config:list',
       'system:config:update', 'system:file:list', 'system:file:upload', 'system:file:delete',
     ],
   },
   SEC_ADMIN: {
     identityId: 'id-002', userId: 'u-p02', username: 'sec_admin', nickname: '安全管理员',
-    activeTenantId: PLATFORM_TENANT_ID, tenantCode: 'PLATFORM',
-    activeDuty: 'SEC_ADMIN', dutyScope: 'PLATFORM', permVersion: 4,
+    activeDuty: 'SEC_ADMIN', permVersion: 4,
     // §6 职责矩阵：SEC_ADMIN 管角色/权限/数据权限；禁止建账号、读业务数据、改审计日志
     permKeys: [
       'system:role:list', 'system:role:create', 'system:role:grant',
@@ -265,11 +228,8 @@ export const demoSessions: Record<AdminDuty, SessionView> = {
   },
   AUDIT_ADMIN: {
     identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', nickname: '审计管理员',
-    activeTenantId: PLATFORM_TENANT_ID, tenantCode: 'PLATFORM',
-    activeDuty: 'AUDIT_ADMIN', dutyScope: 'PLATFORM', permVersion: 3,
+    activeDuty: 'AUDIT_ADMIN', permVersion: 3,
     // A17：仅 AUDIT_ADMIN 可读审计日志；且禁止建账号、授权、改业务配置
     permKeys: ['audit:log:list', 'audit:log:export'],
   },
 };
-
-export type AdminDuty = 'SYS_ADMIN' | 'SEC_ADMIN' | 'AUDIT_ADMIN';

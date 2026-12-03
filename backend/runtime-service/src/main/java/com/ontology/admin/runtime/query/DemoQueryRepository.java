@@ -3,7 +3,7 @@
  *
  * <p>数据源 demo-data.json 从 Step 5 前端演示数据无损导出，字段名与本体同源；
  * 生产实现按 C18 / C19 替换为 MyBatis-Plus + Redis 仓储，本类替换不影响 Controller / DTO 契约。
- * A1 兜底按 C09 落在查询/仓储层：所有列表方法强制带租户可见性过滤，禁止裸查询绕过。</p>
+ * V3.0 单租户：无租户维度，直接返回全部数据。</p>
  */
 package com.ontology.admin.runtime.query;
 
@@ -83,22 +83,13 @@ public class DemoQueryRepository {
         if (s == null) return null;
         return new OntologyDtos.SessionView(
                 s.identityId(), s.userId(), s.username(), s.nickname(),
-                s.activeTenantId(), s.tenantCode(), s.activeDuty(), s.dutyScope(),
-                s.permKeys(), s.permVersion() + 1);
+                s.activeDuty(), s.permKeys(), s.permVersion() + 1);
     }
 
-    /** A17：仅 AUDIT_ADMIN 可读；A15：平台审计员仅读 PLATFORM 哨兵域自身日志 */
+    /** A17：仅 AUDIT_ADMIN 可读全局审计日志 */
     public List<OntologyDtos.OperationLog> operationLogs(String duty) {
         if (!"AUDIT_ADMIN".equals(duty)) return List.of();
-        OntologyDtos.SessionView s = session(duty);
-        List<OntologyDtos.OperationLog> logs =
-                list("operationLogs", OntologyDtos.OperationLog.class);
-        if (s != null && "PLATFORM".equals(s.dutyScope())) {
-            return logs.stream()
-                    .filter(l -> "PLATFORM".equals(l.tenantId()))
-                    .toList();
-        }
-        return logs;
+        return list("operationLogs", OntologyDtos.OperationLog.class);
     }
 
     public List<OntologyDtos.User> users() { return list("users", OntologyDtos.User.class); }
@@ -107,8 +98,6 @@ public class DemoQueryRepository {
     public List<OntologyDtos.Role> roles() { return list("roles", OntologyDtos.Role.class); }
     public List<OntologyDtos.Permission> permissions() { return list("permissions", OntologyDtos.Permission.class); }
     public List<OntologyDtos.Menu> menus() { return list("menus", OntologyDtos.Menu.class); }
-    public List<OntologyDtos.Tenant> tenants() { return list("tenants", OntologyDtos.Tenant.class); }
-    public List<OntologyDtos.Package> packages() { return list("packages", OntologyDtos.Package.class); }
     /** A12：逻辑删除的文件不再对列表可见（_deleted 由命令侧写入） */
     public List<OntologyDtos.FileResource> files() {
         JsonNode node = root.get("files");

@@ -5,13 +5,12 @@ import com.ontology.admin.auth.application.Results;
 import com.ontology.admin.auth.application.UseCaseDeps;
 import com.ontology.admin.auth.domain.model.session.SessionState;
 import com.ontology.admin.auth.domain.model.shared.ActiveDuty;
-import com.ontology.admin.auth.domain.model.shared.DutyScope;
 import com.ontology.admin.common.domain.DomainRuleViolation;
 
 import java.util.Objects;
 
 /**
- * SwitchDutyUseCase —— 租户层动态互斥下的履职身份切换（A16）。
+ * SwitchDutyUseCase —— 全局静态互斥下的履职身份切换（A16）。
  *
  * 切换后**不换发 token**：薄 token 本就不含 activeDuty，服务端 SessionState 更新后
  * 下一次请求的 A14 复核立即生效。这正是"薄 token + 服务端会话态"相对
@@ -31,14 +30,9 @@ public final class SwitchDutyUseCase {
             throw new DomainRuleViolation("A16", "目标履职身份不能为空");
         }
         SessionState session = UseCaseSupport.loadSession(d, cmd.sessionId());
-        session.assertValid(d.versionPort().current(session.activeTenantId()));
+        session.assertValid(d.versionPort().current());
 
-        if (session.activeTenantId().isPlatformDomain()) {
-            throw new DomainRuleViolation("A16", "平台层三员静态互斥，不允许运行时切换履职身份");
-        }
-
-        ActiveDuty target = new ActiveDuty(DutyScope.TENANT,
-                cmd.targetDuty(), session.activeTenantId());
+        ActiveDuty target = new ActiveDuty(cmd.targetDuty());
         // 校验"目标必须是已持有身份"由 DutySeparationSpec 在聚合方法内部完成
         session.switchDuty(target, d.dutySpec());
 
@@ -47,7 +41,7 @@ public final class SwitchDutyUseCase {
             d.outbox().enqueue(session.pullDomainEvents());  // MemberDutySwitched → 审计
         });
 
-        return new Results.SwitchResult(session.id().value(), session.activeTenantId().value(),
+        return new Results.SwitchResult(session.id().value(),
                 target.duty().name(), session.canReadAuditLog());
     }
 }

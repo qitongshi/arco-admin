@@ -7,7 +7,6 @@ import { PageContainer } from '@/components/PageContainer';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
 import { useSessionStore } from '@/store/sessionStore';
-import { PLATFORM_TENANT_ID } from '@/types/ontology';
 import type { OperationLog } from '@/types/ontology';
 
 const { Row, Col } = Grid;
@@ -20,21 +19,12 @@ export default function AuditLog() {
   const [keyword, setKeyword] = useState('');
   const [detail, setDetail] = useState<OperationLog | null>(null);
   const canReadAudit = useSessionStore((s) => s.canReadAudit);
-  const session = useSessionStore((s) => s.session);
 
   useEffect(() => { void queryApi.operationLogs().then(setLogs); }, []);
 
-  // A17：平台审计员仅可读 PLATFORM 哨兵域自身日志，不得读任何真实租户日志（A15 优先）
-  const scoped = useMemo(() => {
-    if (session?.dutyScope === 'PLATFORM' && session.activeDuty === 'AUDIT_ADMIN') {
-      return logs.filter((l) => l.tenantId === PLATFORM_TENANT_ID);
-    }
-    return logs;
-  }, [logs, session]);
-
-  const filtered = useMemo(() => scoped.filter((l) =>
+  const filtered = useMemo(() => logs.filter((l) =>
     !keyword || l.username.includes(keyword) || l.operation.includes(keyword) || l.requestUri.includes(keyword),
-  ), [scoped, keyword]);
+  ), [logs, keyword]);
 
   const knownCosts = useMemo(() => filtered.map((l) => l.costMs).filter(isKnownCost), [filtered]);
   const avg = knownCosts.length ? Math.round(knownCosts.reduce((a, b) => a + b, 0) / knownCosts.length) : 0;
@@ -79,7 +69,7 @@ export default function AuditLog() {
     <PageContainer
       title="操作日志"
       subtitle="本体概念：OperationLog（A8 append-only，禁止更新与删除）"
-      axiomNote="A17：读权限仅 AUDIT_ADMIN，且审计员读取日志的行为本身也入日志（防监守自盗）；平台审计员仅可读 PLATFORM 哨兵域自身日志，不得读任何真实租户日志。A23：costMs = -1 是未知/未采集哨兵，不得参与任何耗时聚合、P99、排序或告警阈值计算。A22：重复操作只有 OperationLog 留痕，不产生领域事件。"
+      axiomNote="A17：读权限仅 AUDIT_ADMIN，且审计员读取日志的行为本身也入日志（防监守自盗）。A23：costMs = -1 是未知/未采集哨兵，不得参与任何耗时聚合、P99、排序或告警阈值计算。A22：重复操作只有 OperationLog 留痕，不产生领域事件。"
       extra={
         <Permission permKey="audit:log:export">
           <Button icon={<IconDownload />} onClick={() => Message.info('A12：导出同样受 A8 脱敏约束')}>导出</Button>
@@ -101,8 +91,7 @@ export default function AuditLog() {
         {detail && <Descriptions column={1} data={[
           { label: 'logId', value: detail.logId },
           { label: 'occurredAt', value: detail.occurredAt },
-          { label: 'tenantId', value: detail.tenantId ?? '—' },
-          { label: 'identityId（跨租户自然人）', value: detail.identityId },
+          { label: 'identityId（自然人）', value: detail.identityId },
           { label: 'userId / username', value: `${detail.userId} / ${detail.username}` },
           { label: 'module / operation', value: `${detail.module} / ${detail.operation}` },
           { label: 'requestUri', value: detail.requestUri },

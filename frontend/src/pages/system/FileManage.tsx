@@ -40,8 +40,7 @@ export default function FileManage() {
     { title: 'mimeType', dataIndex: 'mimeType', width: 220, render: (v: string) => <code style={{ fontSize: 11 }}>{v}</code> },
     { title: 'fileSize', dataIndex: 'fileSize', width: 120, render: (v: number) => <Tag color={v > 0 ? 'green' : 'red'}>{formatSize(v)}</Tag> },
     { title: 'bizModule', dataIndex: 'bizModule', width: 110 },
-    { title: 'storageKey（含租户前缀）', dataIndex: 'storageKey', width: 230, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
-    { title: 'tenantId', dataIndex: 'tenantId', width: 110 },
+    { title: 'storageKey', dataIndex: 'storageKey', width: 230, render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code> },
     { title: 'uploadedBy', dataIndex: 'uploadedBy', width: 110 },
     {
       title: '操作', width: 120, fixed: 'right',
@@ -71,7 +70,7 @@ export default function FileManage() {
     <PageContainer
       title="文件管理"
       subtitle="本体概念：FileResource（只存元数据，不含二进制流）"
-      axiomNote="A23 款 1：fileSize 值域 long > 0，0 字节空文件为非法值，上传入口在 FileSize 构造期即拒绝；A12：只存元数据，逻辑删除 + 异步物理清理；A1：storageKey 含租户前缀，按租户隔离（C09 兜底在查询/仓储层）。"
+      axiomNote="A23 款 1：fileSize 值域 long > 0，0 字节空文件为非法值，上传入口在 FileSize 构造期即拒绝；A12：只存元数据，逻辑删除 + 异步物理清理。"
       extra={
         <Space>
           <Permission permKey="system:file:upload">

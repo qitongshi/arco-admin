@@ -13,12 +13,6 @@
       "builtIn": true
     },
     {
-      "dictTypeId": "dt-03",
-      "dictTypeCode": "sys_tenant_status",
-      "dictTypeName": "租户状态",
-      "builtIn": true
-    },
-    {
       "dictTypeId": "dt-04",
       "dictTypeCode": "sys_data_scope",
       "dictTypeName": "数据权限范围",
@@ -40,12 +34,6 @@
       "dictTypeId": "dt-07",
       "dictTypeCode": "sys_value_type",
       "dictTypeName": "配置值类型",
-      "builtIn": true
-    },
-    {
-      "dictTypeId": "dt-08",
-      "dictTypeCode": "sys_config_scope",
-      "dictTypeName": "配置作用域",
       "builtIn": true
     },
     {
@@ -97,22 +85,6 @@
     {
       "dictItemId": "di-05",
       "dictTypeId": "dt-02",
-      "itemLabel": "停用",
-      "itemValue": "DISABLED",
-      "sortOrder": 2,
-      "status": "ENABLED"
-    },
-    {
-      "dictItemId": "di-06",
-      "dictTypeId": "dt-03",
-      "itemLabel": "启用",
-      "itemValue": "ENABLED",
-      "sortOrder": 1,
-      "status": "ENABLED"
-    },
-    {
-      "dictItemId": "di-07",
-      "dictTypeId": "dt-03",
       "itemLabel": "停用",
       "itemValue": "DISABLED",
       "sortOrder": 2,
@@ -239,22 +211,6 @@
       "status": "ENABLED"
     },
     {
-      "dictItemId": "di-23",
-      "dictTypeId": "dt-08",
-      "itemLabel": "平台级",
-      "itemValue": "PLATFORM",
-      "sortOrder": 1,
-      "status": "ENABLED"
-    },
-    {
-      "dictItemId": "di-24",
-      "dictTypeId": "dt-08",
-      "itemLabel": "租户级",
-      "itemValue": "TENANT",
-      "sortOrder": 2,
-      "status": "ENABLED"
-    },
-    {
       "dictItemId": "di-25",
       "dictTypeId": "dt-09",
       "itemLabel": "启用",
@@ -349,18 +305,6 @@
       "permKey": "system:menu:update",
       "permType": "BUTTON",
       "permName": "编辑菜单"
-    },
-    {
-      "permissionId": "p-10",
-      "permKey": "system:tenant:list",
-      "permType": "MENU",
-      "permName": "租户管理"
-    },
-    {
-      "permissionId": "p-11",
-      "permKey": "system:tenant:create",
-      "permType": "BUTTON",
-      "permName": "新增租户"
     },
     {
       "permissionId": "p-12",
@@ -526,26 +470,6 @@
       "status": "ENABLED"
     },
     {
-      "menuId": "m-20",
-      "menuName": "平台管理",
-      "routePath": "/platform",
-      "componentPath": "layout",
-      "sortOrder": 3,
-      "visible": true,
-      "status": "ENABLED"
-    },
-    {
-      "menuId": "m-21",
-      "parentId": "m-20",
-      "menuName": "租户管理",
-      "routePath": "/platform/tenant",
-      "componentPath": "pages/platform/tenant",
-      "permKey": "system:tenant:list",
-      "sortOrder": 1,
-      "visible": true,
-      "status": "ENABLED"
-    },
-    {
       "menuId": "m-30",
       "menuName": "审计中心",
       "routePath": "/audit",
@@ -564,69 +488,6 @@
       "sortOrder": 1,
       "visible": true,
       "status": "ENABLED"
-    }
-  ],
-  "tenants": [
-    {
-      "tenantId": "PLATFORM",
-      "tenantCode": "PLATFORM",
-      "tenantName": "平台域（哨兵）",
-      "status": "ENABLED",
-      "packageId": "pkg-platform"
-    },
-    {
-      "tenantId": "t-001",
-      "tenantCode": "acme",
-      "tenantName": "安科科技有限公司",
-      "status": "ENABLED",
-      "expireAt": "2027-12-31T00:00:00Z",
-      "packageId": "pkg-enterprise"
-    },
-    {
-      "tenantId": "t-002",
-      "tenantCode": "bright",
-      "tenantName": "博睿教育集团",
-      "status": "ENABLED",
-      "expireAt": "2026-06-30T00:00:00Z",
-      "packageId": "pkg-standard"
-    },
-    {
-      "tenantId": "t-003",
-      "tenantCode": "novacore",
-      "tenantName": "诺瓦芯半导体",
-      "status": "DISABLED",
-      "packageId": "pkg-trial"
-    }
-  ],
-  "packages": [
-    {
-      "packageId": "pkg-platform",
-      "packageName": "平台内置",
-      "capabilityQuota": {}
-    },
-    {
-      "packageId": "pkg-enterprise",
-      "packageName": "企业版",
-      "capabilityQuota": {
-        "maxUsers": 500,
-        "storageGB": 200
-      }
-    },
-    {
-      "packageId": "pkg-standard",
-      "packageName": "标准版",
-      "capabilityQuota": {
-        "maxUsers": 100,
-        "storageGB": 50
-      }
-    },
-    {
-      "packageId": "pkg-trial",
-      "packageName": "试用版",
-      "capabilityQuota": {
-        "maxUsers": 10,
-        "storageGB": 5
-      }
     }
   ],
   "identities": [
@@ -675,17 +536,7 @@
   ],
   "organizations": [
     {
-      "orgId": "PLATFORM_ORG",
-      "tenantId": "PLATFORM",
-      "orgName": "平台根组织",
-      "orgPath": "/PLATFORM_ORG/",
-      "sortOrder": 1,
-      "status": "ENABLED",
-      "effectiveStatus": "ENABLED"
-    },
-    {
       "orgId": "o-100",
-      "tenantId": "t-001",
       "orgName": "安科科技",
       "orgPath": "/o-100/",
       "sortOrder": 1,
@@ -694,7 +545,6 @@
     },
     {
       "orgId": "o-101",
-      "tenantId": "t-001",
       "parentId": "o-100",
       "orgName": "研发中心",
       "orgPath": "/o-100/o-101/",
@@ -704,7 +554,6 @@
     },
     {
       "orgId": "o-102",
-      "tenantId": "t-001",
       "parentId": "o-100",
       "orgName": "市场部",
       "orgPath": "/o-100/o-102/",
@@ -714,7 +563,6 @@
     },
     {
       "orgId": "o-103",
-      "tenantId": "t-001",
       "parentId": "o-101",
       "orgName": "平台架构组",
       "orgPath": "/o-100/o-101/o-103/",
@@ -724,30 +572,19 @@
     },
     {
       "orgId": "o-104",
-      "tenantId": "t-001",
       "parentId": "o-103",
       "orgName": "已停用分支下级",
       "orgPath": "/o-100/o-101/o-103/o-104/",
       "sortOrder": 1,
       "status": "ENABLED",
       "effectiveStatus": "DISABLED"
-    },
-    {
-      "orgId": "o-200",
-      "tenantId": "t-002",
-      "orgName": "博睿教育",
-      "orgPath": "/o-200/",
-      "sortOrder": 1,
-      "status": "ENABLED",
-      "effectiveStatus": "ENABLED"
     }
   ],
   "users": [
     {
       "userId": "u-p01",
       "identityId": "id-001",
-      "tenantId": "PLATFORM",
-      "orgId": "PLATFORM_ORG",
+      "orgId": "o-100",
       "username": "sys_admin",
       "nickname": "系统管理员",
       "userType": "NORMAL",
@@ -756,8 +593,7 @@
     {
       "userId": "u-p02",
       "identityId": "id-002",
-      "tenantId": "PLATFORM",
-      "orgId": "PLATFORM_ORG",
+      "orgId": "o-100",
       "username": "sec_admin",
       "nickname": "安全管理员",
       "userType": "NORMAL",
@@ -766,8 +602,7 @@
     {
       "userId": "u-p03",
       "identityId": "id-003",
-      "tenantId": "PLATFORM",
-      "orgId": "PLATFORM_ORG",
+      "orgId": "o-100",
       "username": "audit_admin",
       "nickname": "审计管理员",
       "userType": "NORMAL",
@@ -776,7 +611,6 @@
     {
       "userId": "u-001",
       "identityId": "id-004",
-      "tenantId": "t-001",
       "orgId": "o-101",
       "username": "zhangsan",
       "nickname": "张三",
@@ -786,94 +620,43 @@
     {
       "userId": "u-002",
       "identityId": "id-005",
-      "tenantId": "t-001",
       "orgId": "o-102",
       "username": "lisi",
       "nickname": "李四",
       "userType": "NORMAL",
       "status": "ACTIVE"
-    },
-    {
-      "userId": "u-003",
-      "identityId": "id-006",
-      "tenantId": "t-002",
-      "orgId": "o-200",
-      "username": "wangwu",
-      "nickname": "王五",
-      "userType": "NORMAL",
-      "status": "DISABLED"
     }
   ],
   "roles": [
     {
       "roleId": "r-p01",
-      "tenantId": "PLATFORM",
-      "roleName": "平台系统管理员",
-      "roleKey": "PLATFORM_SYS_ADMIN",
+      "roleName": "系统管理员",
+      "roleKey": "SYS_ADMIN",
       "adminDutyType": "SYS_ADMIN",
-      "dutyScope": "PLATFORM",
       "dataScope": "ALL",
       "status": "ENABLED",
       "builtIn": true
     },
     {
       "roleId": "r-p02",
-      "tenantId": "PLATFORM",
-      "roleName": "平台安全管理员",
-      "roleKey": "PLATFORM_SEC_ADMIN",
+      "roleName": "安全管理员",
+      "roleKey": "SEC_ADMIN",
       "adminDutyType": "SEC_ADMIN",
-      "dutyScope": "PLATFORM",
       "dataScope": "ALL",
       "status": "ENABLED",
       "builtIn": true
     },
     {
       "roleId": "r-p03",
-      "tenantId": "PLATFORM",
-      "roleName": "平台审计管理员",
-      "roleKey": "PLATFORM_AUDIT_ADMIN",
+      "roleName": "审计管理员",
+      "roleKey": "AUDIT_ADMIN",
       "adminDutyType": "AUDIT_ADMIN",
-      "dutyScope": "PLATFORM",
       "dataScope": "ALL",
       "status": "ENABLED",
       "builtIn": true
     },
     {
-      "roleId": "r-t01",
-      "tenantId": "t-001",
-      "roleName": "租户系统管理员",
-      "roleKey": "TENANT_SYS_ADMIN",
-      "adminDutyType": "SYS_ADMIN",
-      "dutyScope": "TENANT",
-      "dataScope": "DEPT_AND_CHILD",
-      "status": "ENABLED",
-      "builtIn": true
-    },
-    {
-      "roleId": "r-t02",
-      "tenantId": "t-001",
-      "roleName": "租户安全管理员",
-      "roleKey": "TENANT_SEC_ADMIN",
-      "adminDutyType": "SEC_ADMIN",
-      "dutyScope": "TENANT",
-      "dataScope": "SELF",
-      "status": "ENABLED",
-      "builtIn": true
-    },
-    {
-      "roleId": "r-t03",
-      "tenantId": "t-001",
-      "roleName": "租户审计管理员",
-      "roleKey": "TENANT_AUDIT_ADMIN",
-      "adminDutyType": "AUDIT_ADMIN",
-      "dutyScope": "TENANT",
-      "dataScope": "SELF",
-      "status": "ENABLED",
-      "builtIn": true
-    },
-    {
       "roleId": "r-001",
-      "tenantId": "t-001",
       "roleName": "研发工程师",
       "roleKey": "DEV_ENGINEER",
       "dataScope": "SELF",
@@ -882,19 +665,9 @@
     },
     {
       "roleId": "r-002",
-      "tenantId": "t-001",
       "roleName": "部门主管",
       "roleKey": "DEPT_MANAGER",
       "dataScope": "DEPT_AND_CHILD",
-      "status": "ENABLED",
-      "builtIn": false
-    },
-    {
-      "roleId": "r-003",
-      "tenantId": "t-002",
-      "roleName": "教务管理员",
-      "roleKey": "ACADEMIC_ADMIN",
-      "dataScope": "DEPT",
       "status": "ENABLED",
       "builtIn": false
     }
@@ -902,7 +675,6 @@
   "files": [
     {
       "fileId": "f-001",
-      "tenantId": "t-001",
       "fileName": "需求规格说明书.pdf",
       "storageKey": "t-001/docs/spec.pdf",
       "mimeType": "application/pdf",
@@ -912,7 +684,6 @@
     },
     {
       "fileId": "f-002",
-      "tenantId": "t-001",
       "fileName": "架构图.png",
       "storageKey": "t-001/images/arch.png",
       "mimeType": "image/png",
@@ -922,29 +693,17 @@
     },
     {
       "fileId": "f-003",
-      "tenantId": "t-001",
       "fileName": "测试用例.xlsx",
       "storageKey": "t-001/docs/cases.xlsx",
       "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "fileSize": 132096,
       "bizModule": "QA",
       "uploadedBy": "u-002"
-    },
-    {
-      "fileId": "f-004",
-      "tenantId": "t-002",
-      "fileName": "排课表.csv",
-      "storageKey": "t-002/docs/schedule.csv",
-      "mimeType": "text/csv",
-      "fileSize": 8192,
-      "bizModule": "EDU",
-      "uploadedBy": "u-003"
     }
   ],
   "operationLogs": [
     {
       "logId": "l-001",
-      "tenantId": "t-001",
       "identityId": "id-004",
       "userId": "u-001",
       "username": "zhangsan",
@@ -960,7 +719,6 @@
     },
     {
       "logId": "l-002",
-      "tenantId": "t-001",
       "identityId": "id-005",
       "userId": "u-002",
       "username": "lisi",
@@ -975,24 +733,7 @@
       "occurredAt": "2026-11-30 10:08:11"
     },
     {
-      "logId": "l-003",
-      "tenantId": "t-002",
-      "identityId": "id-006",
-      "userId": "u-003",
-      "username": "wangwu",
-      "module": "认证",
-      "operation": "登录",
-      "requestUri": "/api/auth/login",
-      "httpMethod": "POST",
-      "requestParams": "{\"credential\":\"***\"}",
-      "resultStatus": "FAILED",
-      "errorMsg": "凭证校验失败（A2）",
-      "costMs": 96,
-      "occurredAt": "2026-11-30 09:57:02"
-    },
-    {
       "logId": "l-004",
-      "tenantId": "PLATFORM",
       "identityId": "id-003",
       "userId": "u-p03",
       "username": "audit_admin",
@@ -1008,7 +749,6 @@
     },
     {
       "logId": "l-005",
-      "tenantId": "t-001",
       "identityId": "id-004",
       "userId": "u-001",
       "username": "zhangsan",
@@ -1024,7 +764,6 @@
     },
     {
       "logId": "l-006",
-      "tenantId": "t-001",
       "identityId": "id-004",
       "userId": "u-001",
       "username": "zhangsan",
@@ -1045,7 +784,6 @@
       "identityId": "id-004",
       "userId": "u-001",
       "username": "zhangsan",
-      "tenantId": "t-001",
       "activeDuty": "SYS_ADMIN",
       "loginType": "PASSWORD",
       "ip": "10.20.*.*",
@@ -1059,7 +797,6 @@
       "identityId": "id-003",
       "userId": "u-p03",
       "username": "audit_admin",
-      "tenantId": "PLATFORM",
       "activeDuty": "AUDIT_ADMIN",
       "loginType": "PASSWORD",
       "ip": "10.20.*.*",
@@ -1075,7 +812,6 @@
       "configKey": "login.maxRetry",
       "configValue": "5",
       "valueType": "NUMBER",
-      "scope": "PLATFORM",
       "description": "登录最大重试次数"
     },
     {
@@ -1083,7 +819,6 @@
       "configKey": "session.timeoutMinutes",
       "configValue": "30",
       "valueType": "NUMBER",
-      "scope": "PLATFORM",
       "description": "会话超时（分钟）"
     },
     {
@@ -1091,7 +826,6 @@
       "configKey": "file.uploadEnabled",
       "configValue": "true",
       "valueType": "BOOLEAN",
-      "scope": "TENANT",
       "description": "是否允许上传文件"
     },
     {
@@ -1099,7 +833,6 @@
       "configKey": "ui.theme",
       "configValue": "light",
       "valueType": "STRING",
-      "scope": "PLATFORM",
       "description": "默认界面主题"
     },
     {
@@ -1107,7 +840,6 @@
       "configKey": "password.policy",
       "configValue": "{\"minLength\":12,\"requireSpecial\":true}",
       "valueType": "JSON",
-      "scope": "PLATFORM",
       "description": "密码策略"
     }
   ],
@@ -1117,10 +849,7 @@
       "userId": "u-p01",
       "username": "sys_admin",
       "nickname": "系统管理员",
-      "activeTenantId": "PLATFORM",
-      "tenantCode": "PLATFORM",
       "activeDuty": "SYS_ADMIN",
-      "dutyScope": "PLATFORM",
       "permVersion": 7,
       "permKeys": [
         "system:user:list",
@@ -1129,8 +858,6 @@
         "system:user:disable",
         "system:role:list",
         "system:menu:list",
-        "system:tenant:list",
-        "system:tenant:create",
         "system:dict:list",
         "system:org:list",
         "system:org:disable",
@@ -1146,10 +873,7 @@
       "userId": "u-p02",
       "username": "sec_admin",
       "nickname": "安全管理员",
-      "activeTenantId": "PLATFORM",
-      "tenantCode": "PLATFORM",
       "activeDuty": "SEC_ADMIN",
-      "dutyScope": "PLATFORM",
       "permVersion": 4,
       "permKeys": [
         "system:role:list",
@@ -1165,10 +889,7 @@
       "userId": "u-p03",
       "username": "audit_admin",
       "nickname": "审计管理员",
-      "activeTenantId": "PLATFORM",
-      "tenantCode": "PLATFORM",
       "activeDuty": "AUDIT_ADMIN",
-      "dutyScope": "PLATFORM",
       "permVersion": 3,
       "permKeys": [
         "audit:log:list",

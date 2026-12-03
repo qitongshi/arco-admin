@@ -10,7 +10,7 @@ import java.util.Set;
  *
  * 【为什么需要它】P1-6 只要求「sys_member_status 与 sys_identity_status 是两个不同 dictType」，
  * 但仅检查 code 不重复防不住真正的混淆：A11 双层状态机的值域本就不同——
- *  - User（租户成员）：ACTIVE / LOCKED / DISABLED，允许 ACTIVE→LOCKED→ACTIVE 超时自动解锁；
+ *  - User（系统用户）：ACTIVE / LOCKED / DISABLED，允许 ACTIVE→LOCKED→ACTIVE 超时自动解锁；
  *  - UserIdentity（自然人）：ACTIVE / DISABLED，**没有 LOCKED**。
  * 若把 LOCKED 塞进 identity 字典，或让两个 code 指向同一批 itemValue，
  * 就会在前端下拉里出现「自然人被锁定」这种本体不存在的状态，属于语义污染。

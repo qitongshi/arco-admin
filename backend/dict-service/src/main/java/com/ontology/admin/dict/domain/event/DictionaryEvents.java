@@ -13,9 +13,7 @@ import java.util.Set;
  * 事件语义在 domain；eventId / traceId / Outbox / RocketMQ SDK 在 infrastructure。
  * 事件分区：平台级低频事件用固定 key 保证全局有序（建模文档第一部分 3）。
  *
- * 【tenantId 为何返回空串】字典是平台级**全局共享**受控枚举（A9：所有上下文从字典读取，
- * 前端下拉禁止硬编码），不带租户维度；PLATFORM 是 A15 的**隔离哨兵域**（平台成员不得读租户业务数据），
- * 二者语义不同，字典不属于 PLATFORM 域，故 tenantId 恒为空串（DomainEvent 契约中的"平台级事件"）。
+ * 字典是全局共享受控枚举（A9：所有上下文从字典读取，前端下拉禁止硬编码），不带租户维度。
  *
  * 【订阅口径（V2.1 统一，消除 V2.0 两处注释自相矛盾）】
  *  - 细粒度事件 = 一等领域事实，供 Audit 精确追溯"发生了什么"；
@@ -23,7 +21,7 @@ import java.util.Set;
  *  - 状态流转（增 / 停 / 启）双发：细粒度事件 + DictionaryChanged；
  *  - 删除 / 改名只有合并事实（刻意决策，见 05-本体变更单-V2.0至V2.1.md §五）。
  *
- * 【已知约束】平台级全局事件，tenantId / identityId / dutyScope 恒为空串；
+ * 【已知约束】全局事件，identityId 恒为空串；
  * A8 所需操作人上下文由 infrastructure 从 trace 补齐（Step 4 落地）。
  */
 public final class DictionaryEvents {
@@ -40,9 +38,7 @@ public final class DictionaryEvents {
         @Override public String eventType() { return "DictionaryTypeCreated"; }
         @Override public String aggregateType() { return "DictionaryType"; }
         @Override public String aggregateId() { return dictTypeId; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("dictTypeId", dictTypeId,
                     "dictTypeCode", dictTypeCode,
@@ -63,9 +59,7 @@ public final class DictionaryEvents {
         @Override public String eventType() { return "DictionaryItemAdded"; }
         @Override public String aggregateType() { return "DictionaryType"; }
         @Override public String aggregateId() { return dictTypeId; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("dictTypeId", dictTypeId,
                     "dictTypeCode", dictTypeCode,
@@ -86,9 +80,7 @@ public final class DictionaryEvents {
         @Override public String eventType() { return "DictionaryItemDisabled"; }
         @Override public String aggregateType() { return "DictionaryType"; }
         @Override public String aggregateId() { return dictTypeId; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("dictTypeId", dictTypeId,
                     "dictTypeCode", dictTypeCode,
@@ -111,9 +103,7 @@ public final class DictionaryEvents {
         @Override public String eventType() { return "DictionaryItemEnabled"; }
         @Override public String aggregateType() { return "DictionaryType"; }
         @Override public String aggregateId() { return dictTypeId; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("dictTypeId", dictTypeId,
                     "dictTypeCode", dictTypeCode,
@@ -137,9 +127,7 @@ public final class DictionaryEvents {
         @Override public String eventType() { return "DictionaryChanged"; }
         @Override public String aggregateType() { return "DictionaryType"; }
         @Override public String aggregateId() { return dictTypeCode; }
-        @Override public String tenantId() { return ""; }
         @Override public String identityId() { return ""; }
-        @Override public String dutyScope() { return ""; }
         @Override public Map<String, Object> payload() {
             return Map.of("changeType", changeType,
                     "dictTypeCode", dictTypeCode,

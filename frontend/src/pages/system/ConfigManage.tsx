@@ -1,4 +1,4 @@
-/** 系统配置：A10 按 valueType 渲染控件、A15 平台域隔离、C04 不持久化 tenantId */
+/** 系统配置：A10 按 valueType 渲染控件、C04 本体六属性保持不变 */
 import { useEffect, useMemo, useState } from 'react';
 import { Table, Space, Tag, Button, Input, InputNumber, Switch, Modal, Form, Message, Select } from '@arco-design/web-react';
 import type { TableProps } from '@arco-design/web-react';
@@ -28,7 +28,7 @@ export default function ConfigManage() {
         if (isNoop(saved as unknown as Record<string, unknown>)) {
           Message.info('A22：目标值与当前相同，幂等无操作，不产生 ConfigChanged 事件');
         } else {
-          Message.success('已保存；A10 类型匹配 / A15 域隔离已由后端领域层校验');
+          Message.success('已保存；A10 类型匹配已由后端领域层校验');
         }
         setEditing(null); reload();
       })
@@ -68,10 +68,6 @@ export default function ConfigManage() {
         </Space>
       ),
     },
-    {
-      title: 'scope', dataIndex: 'scope', width: 120,
-      render: (v: string) => <Tag color={v === 'PLATFORM' ? 'purple' : 'arcoblue'}>{v}</Tag>,
-    },
     { title: 'description', dataIndex: 'description', width: 200 },
     {
       title: '操作', width: 100, fixed: 'right',
@@ -86,8 +82,8 @@ export default function ConfigManage() {
   return (
     <PageContainer
       title="系统配置"
-      subtitle="本体概念：SystemConfig（键值形态的全局/租户级基础配置）"
-      axiomNote="A10：configValue 必须与 valueType 匹配，TENANT 覆盖 PLATFORM；A15：scope=PLATFORM 的配置仅平台域可读写；C04：SystemConfig 不持久化 tenantId（本体 §3 六属性不变，租户维度只是查询参数/事件分区/存储层物理列），前端 TS interface 不含 tenantId 字段；A22：值未变即幂等，不发 ConfigChanged 事件。"
+      subtitle="本体概念：SystemConfig（键值形态的全局基础配置）"
+      axiomNote="A10：configValue 必须与 valueType 匹配；C04：本体 §3 六属性保持不变，配置维度仅作为查询参数/事件分区/存储层物理列，前端 TS interface 不额外携带维度字段；A22：值未变即幂等，不发 ConfigChanged 事件。"
       extra={<Input.Search placeholder="按 configKey / 描述检索" allowClear onSearch={setKeyword} style={{ width: 280 }} />}
     >
       <Table rowKey="configId" columns={columns} data={filtered}
@@ -106,9 +102,6 @@ export default function ConfigManage() {
             </Form.Item>
             <Form.Item label={`configValue（A10：必须与 ${editing.config.valueType} 匹配）`}>
               {renderValueControl(editing)}
-            </Form.Item>
-            <Form.Item label="scope">
-              <Tag color={editing.config.scope === 'PLATFORM' ? 'purple' : 'arcoblue'}>{editing.config.scope}</Tag>
             </Form.Item>
           </Form>
         )}

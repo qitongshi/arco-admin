@@ -13,8 +13,8 @@ import java.util.Set;
 /**
  * Organization 聚合根（本体 §3 / 建模文档 §4）。
  *
- * 单父树 + 物化路径 OrgPath；承载 A1 租户隔离、A4-2 平台哨兵、
- * **A20 单父树无环 / 物化路径完整性 / 节点合法性**、A7 存在下级/成员禁删、A15 平台域隔离。
+ * 单父树 + 物化路径 OrgPath；承载 **A20 单父树无环 / 唯一根 / 物化路径完整性 / 节点合法性**、
+ * A7 存在下级/成员禁删。
  * 【V2.3】原挂 A5 的树约束全部改挂 A20；A5 回归「菜单-权限单一来源」本义。
  * 【V2.4】A7 明确 status 仅 {ENABLED, DISABLED} 单向终态（无 enable() / 无状态回流）；
  * 级联语义由**派生只读属性** effectiveStatus 承载（方案 B2）——createChild 新增接收
@@ -31,7 +31,6 @@ import java.util.Set;
  */
 public final class Organization extends AggregateRoot<OrgId> {
 
-    private final TenantId tenantId;
     private OrgId parentId;                 // 根节点为 null
     private final String orgName;
     private OrgPath orgPath;
@@ -40,11 +39,10 @@ public final class Organization extends AggregateRoot<OrgId> {
     private String leaderUserId;           // 可空
     private boolean deleted;               // 物理删除标记（A7 放行后）
 
-    private Organization(OrgId id, TenantId tenantId, OrgId parentId, String orgName,
+    private Organization(OrgId id, OrgId parentId, String orgName,
                          OrgPath orgPath, int sortOrder, OrgStatus status,
                          String leaderUserId, boolean deleted) {
         super(id);
-        this.tenantId = Objects.requireNonNull(tenantId, "tenantId 不能为空");
         this.parentId = parentId;
         this.orgName = Objects.requireNonNull(orgName, "orgName 不能为空");
         if (orgName.isBlank()) {
@@ -58,36 +56,24 @@ public final class Organization extends AggregateRoot<OrgId> {
     }
 
     /**
-     * 创建租户根组织 —— 租户初始化 Saga 第 2 步（P1-4：保证 User.orgId 必填）。
-     * rootOrgId 恒等于自身 id，回填给 Tenant.acknowledgeRootOrg()。
+     * 创建全局唯一根组织。
+     * rootOrgId 恒等于自身 id；组织树全局有且仅有一个根，唯一性由仓储 findRoot() 保证。
      */
-    public static Organization createRoot(OrgId id, TenantId tenantId, String orgName,
+    public static Organization createRoot(OrgId id, String orgName,
                                           int sortOrder, String leaderUserId, Instant now) {
         Objects.requireNonNull(id, "orgId 不能为空");
-        Objects.requireNonNull(tenantId, "tenantId 不能为空");
-        if (id.isPlatformOrg() || tenantId.isPlatformDomain()) {
-            throw new DomainRuleViolation("A4-2",
-                    "平台哨兵组织须用 platformSentinel() 构造，不得走普通创建流程");
-        }
-        Organization root = new Organization(id, tenantId, null, orgName,
+        Organization root = new Organization(id, null, orgName,
                 OrgPath.root(id), sortOrder, OrgStatus.ENABLED, leaderUserId, false);
-        root.registerEvent(new OrgEvents.OrgCreated(id.value(), tenantId.value(), "",
+        root.registerEvent(new OrgEvents.OrgCreated(id.value(), "",
                 root.orgPath.value(), id.value(), orgName, now));
-        root.registerEvent(new OrgEvents.OrgTreeChanged(tenantId.value(),
+        root.registerEvent(new OrgEvents.OrgTreeChanged(
                 OrgChangeType.ROOT_CREATED.name(), id.value(), Set.of(id.value()),
-                "租户根组织创建", now));
+                "根组织创建", now));
         return root;
     }
 
-    /** A4-2 / A15：平台域哨兵根组织，永不停用/移动/删除，不参与租户树 */
-    public static Organization platformSentinel() {
-        OrgId id = OrgId.platformRoot();
-        return new Organization(id, TenantId.platform(), null, "平台管理域",
-                OrgPath.root(id), 0, OrgStatus.ENABLED, null, false);
-    }
-
     /**
-     * 挂载子组织（兼容 V2.3 签名）。父路径 + 子 id 组成物化路径；父子同租户由调用方规约保证。
+     * 挂载子组织（兼容 V2.3 签名）。父路径 + 子 id 组成物化路径。
      * 未携带祖先链上下文时，等价于按本节点 status 判定（旧行为：父节点已停用禁止挂新子）。
      * 查询侧若已知祖先链，应改用 6 参重载传入派生的 {@link EffectiveOrgStatus}（V2.4 / A20 / R1）。
      */
@@ -120,22 +106,22 @@ public final class Organization extends AggregateRoot<OrgId> {
         if (childId.equals(id())) {
             throw new DomainRuleViolation("A20", "子组织 ID 不得与父组织相同");
         }
-        Organization child = new Organization(childId, tenantId, id(), childName,
+        Organization child = new Organization(childId, id(), childName,
                 orgPath.child(childId), sortOrder, OrgStatus.ENABLED, leaderUserId, false);
-        child.registerEvent(new OrgEvents.OrgCreated(childId.value(), tenantId.value(),
+        child.registerEvent(new OrgEvents.OrgCreated(childId.value(),
                 id().value(), child.orgPath.value(), orgPath.rootOrgId(), childName, now));
-        child.registerEvent(new OrgEvents.OrgTreeChanged(tenantId.value(),
+        child.registerEvent(new OrgEvents.OrgTreeChanged(
                 OrgChangeType.CHILD_CREATED.name(), orgPath.rootOrgId(),
                 Set.of(childId.value()), "挂载子组织到 " + id().value(), now));
         return child;
     }
 
     /** infrastructure 从持久化重建聚合 */
-    public static Organization restore(OrgId id, TenantId tenantId, OrgId parentId,
+    public static Organization restore(OrgId id, OrgId parentId,
                                        String orgName, OrgPath orgPath, int sortOrder,
                                        OrgStatus status, String leaderUserId,
                                        boolean deleted, long version) {
-        Organization org = new Organization(id, tenantId, parentId, orgName, orgPath,
+        Organization org = new Organization(id, parentId, orgName, orgPath,
                 sortOrder, status, leaderUserId, deleted);
         org.restoreVersion(version);
         return org;
@@ -150,9 +136,6 @@ public final class Organization extends AggregateRoot<OrgId> {
     public void applyRebase(OrgPath oldParentPath, OrgPath newParentPath,
                             OrgId newParentId, boolean isMovingRoot) {
         assertNotDeleted();
-        if (isPlatformSentinel()) {
-            throw new DomainRuleViolation("A15", "平台哨兵组织不得移动");
-        }
         this.orgPath = orgPath.rebase(oldParentPath, newParentPath);
         if (isMovingRoot) {
             this.parentId = Objects.requireNonNull(newParentId, "newParentId 不能为空");
@@ -163,27 +146,26 @@ public final class Organization extends AggregateRoot<OrgId> {
     public void registerMoved(OrgId oldParentId, OrgId newParentId,
                               String oldOrgPath, int subtreeSize,
                               Set<String> affectedOrgIds, Instant now) {
-        registerEvent(new OrgEvents.OrgMoved(id().value(), tenantId.value(),
+        registerEvent(new OrgEvents.OrgMoved(id().value(),
                 oldParentId == null ? "" : oldParentId.value(), newParentId.value(),
                 oldOrgPath, orgPath.value(), subtreeSize, now));
-        registerEvent(new OrgEvents.OrgTreeChanged(tenantId.value(),
+        registerEvent(new OrgEvents.OrgTreeChanged(
                 OrgChangeType.MOVED.name(), orgPath.rootOrgId(), affectedOrgIds,
                 "组织移动，子树 " + subtreeSize + " 个节点整体 rebase", now));
     }
 
     // ---------- 停用与删除（A7） ----------
 
-    /** A7 唯一允许的"删除"替代动作；平台哨兵禁止停用 */
+    /** A7 唯一允许的"删除"替代动作 */
     public void disable(Instant now) {
         assertNotDeleted();
-        assertNotPlatformSentinel();
         if (status == OrgStatus.DISABLED) {
             return;                                    // 幂等
         }
         this.status = OrgStatus.DISABLED;
-        registerEvent(new OrgEvents.OrgDisabled(id().value(), tenantId.value(),
+        registerEvent(new OrgEvents.OrgDisabled(id().value(),
                 orgPath.value(), now));
-        registerEvent(new OrgEvents.OrgTreeChanged(tenantId.value(),
+        registerEvent(new OrgEvents.OrgTreeChanged(
                 OrgChangeType.DISABLED.name(), orgPath.rootOrgId(),
                 Set.of(id().value()), "组织停用（A7 替代物理删除）", now));
     }
@@ -196,7 +178,7 @@ public final class Organization extends AggregateRoot<OrgId> {
         assertNotDeleted();
         deletableSpec.assertDeletable(this);
         this.deleted = true;
-        registerEvent(new OrgEvents.OrgTreeChanged(tenantId.value(),
+        registerEvent(new OrgEvents.OrgTreeChanged(
                 OrgChangeType.DELETED.name(), orgPath.rootOrgId(),
                 Set.of(id().value()), "组织物理删除（A7 校验通过）", now));
     }
@@ -214,19 +196,8 @@ public final class Organization extends AggregateRoot<OrgId> {
         }
     }
 
-    private void assertNotPlatformSentinel() {
-        if (isPlatformSentinel()) {
-            throw new DomainRuleViolation("A15", "平台哨兵组织不受停用 / 删除策略约束");
-        }
-    }
-
-    public boolean isPlatformSentinel() {
-        return id().isPlatformOrg() && tenantId.isPlatformDomain();
-    }
-
     // ---------- 只读访问 ----------
 
-    public TenantId tenantId() { return tenantId; }
     public OrgId parentId() { return parentId; }
     public String orgName() { return orgName; }
     public OrgPath orgPath() { return orgPath; }

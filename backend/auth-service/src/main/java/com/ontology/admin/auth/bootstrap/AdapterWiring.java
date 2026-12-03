@@ -10,21 +10,15 @@ import com.ontology.admin.auth.application.usecase.InviteMemberUseCase;
 import com.ontology.admin.auth.application.usecase.LoginUseCase;
 import com.ontology.admin.auth.application.usecase.LogoutUseCase;
 import com.ontology.admin.auth.application.usecase.SwitchDutyUseCase;
-import com.ontology.admin.auth.application.usecase.SwitchTenantUseCase;
 import com.ontology.admin.auth.domain.model.session.DutySeparationMatrix;
 import com.ontology.admin.auth.domain.model.shared.AdminDutyType;
-import com.ontology.admin.auth.domain.model.shared.DutyScope;
-import com.ontology.admin.auth.domain.model.shared.TenantId;
 import com.ontology.admin.auth.domain.service.CredentialVerifier;
 import com.ontology.admin.auth.domain.service.DutySeparationSpec;
 import com.ontology.admin.auth.domain.service.SessionValiditySpec;
-import com.ontology.admin.auth.domain.service.TenantSelector;
 import com.ontology.admin.auth.domain.specification.AuthSpecifications;
 import com.ontology.admin.auth.infrastructure.acl.InMemoryDutyAssignmentPort;
-import com.ontology.admin.auth.infrastructure.acl.InMemoryOrgTenantPort;
 import com.ontology.admin.auth.infrastructure.acl.InMemoryPermissionGrantCollector;
 import com.ontology.admin.auth.infrastructure.acl.InMemoryPermissionVersionPort;
-import com.ontology.admin.auth.infrastructure.acl.InMemoryTenantStatusPort;
 import com.ontology.admin.auth.infrastructure.crypto.InMemoryPasswordHasher;
 import com.ontology.admin.auth.infrastructure.outbox.InMemoryOutbox;
 import com.ontology.admin.auth.infrastructure.persistence.InMemorySessionStateRepository;
@@ -60,8 +54,6 @@ public final class AdapterWiring {
     public final InMemoryUserIdentityRepository identityRepo = new InMemoryUserIdentityRepository();
     public final InMemoryUserRepository userRepo = new InMemoryUserRepository();
     public final InMemorySessionStateRepository sessionRepo = new InMemorySessionStateRepository();
-    public final InMemoryTenantStatusPort tenantPort = new InMemoryTenantStatusPort();
-    public final InMemoryOrgTenantPort orgPort = new InMemoryOrgTenantPort();
     public final InMemoryPermissionVersionPort versionPort = new InMemoryPermissionVersionPort();
     public final InMemoryPermissionGrantCollector grantPort = new InMemoryPermissionGrantCollector();
     public final InMemoryDutyAssignmentPort dutyPort = new InMemoryDutyAssignmentPort();
@@ -77,25 +69,22 @@ public final class AdapterWiring {
     public AdapterWiring() {
         CredentialVerifier verifier = new CredentialVerifier(hasher);
         DutySeparationSpec dutySpec =
-                new DutySeparationSpec(DutySeparationMatrix.platformDefault(), dutyPort);
-        SessionValiditySpec validitySpec = new SessionValiditySpec(tenantPort, versionPort);
-        TenantSelector tenantSelector = new TenantSelector(userRepo, tenantPort);
+                new DutySeparationSpec(DutySeparationMatrix.defaultMatrix(), dutyPort);
+        SessionValiditySpec validitySpec = new SessionValiditySpec(versionPort);
         SessionMaterializer materializer =
                 new SessionMaterializer(grantPort, versionPort, dutyPort, dutySpec, ids);
 
         UseCaseDeps deps = new UseCaseDeps(
                 identityRepo, userRepo, sessionRepo,
-                verifier, validitySpec, tenantSelector, dutySpec,
-                tenantPort, versionPort, materializer,
+                verifier, validitySpec, dutySpec,
+                versionPort, materializer,
                 new AuthSpecifications.IdentityContactUniqueSpec(identityRepo),
-                new AuthSpecifications.UsernameUniqueInTenantSpec(userRepo),
-                new AuthSpecifications.MemberOrgTenantMatchSpec(orgPort),
+                new AuthSpecifications.UsernameUniqueSpec(userRepo),
                 tx, tokenIssuer, failures, outbox, ids, clock);
 
         useCases = new UseCases(
                 new LoginUseCase(deps),
                 new InviteMemberUseCase(deps),
-                new SwitchTenantUseCase(deps),
                 new SwitchDutyUseCase(deps),
                 new AssertSessionValidUseCase(deps),
                 new DisableIdentityUseCase(deps),
@@ -105,44 +94,23 @@ public final class AdapterWiring {
 
     // ----- 测试/演示用种子方法（生产由 Step 4 配置与数据库初始化替代） -----
 
-    public AdapterWiring seedTenant(String code, String tenantId) {
-        tenantPort.register(code, tenantId);
+    public AdapterWiring seedPermissions(String userId, Set<String> keys) {
+        grantPort.grant(userId, keys);
         return this;
     }
 
-    public AdapterWiring disableTenant(String tenantId) {
-        tenantPort.disable(tenantId);
+    public AdapterWiring revokeAllPermissions(String userId) {
+        grantPort.revokeAll(userId);
         return this;
     }
 
-    public AdapterWiring seedOrg(String orgId, String tenantId) {
-        orgPort.register(orgId, tenantId);
+    public AdapterWiring bumpPermissionVersion() {
+        versionPort.increment();
         return this;
     }
 
-    public AdapterWiring seedPermissions(String userId, String tenantId, Set<String> keys) {
-        grantPort.grant(userId, tenantId, keys);
-        return this;
-    }
-
-    public AdapterWiring revokeAllPermissions(String userId, String tenantId) {
-        grantPort.revokeAll(userId, tenantId);
-        return this;
-    }
-
-    public AdapterWiring bumpPermissionVersion(String tenantId) {
-        versionPort.increment(new TenantId(tenantId));
-        return this;
-    }
-
-    public AdapterWiring seedDuty(String identityId, String tenantId,
-                                  DutyScope scope, AdminDutyType duty) {
-        dutyPort.assign(identityId, tenantId, scope, duty);
-        return this;
-    }
-
-    public AdapterWiring approveConcurrentDuty(String identityId, String tenantId) {
-        dutyPort.approveConcurrentDuty(identityId, tenantId);
+    public AdapterWiring seedDuty(String identityId, AdminDutyType duty) {
+        dutyPort.assign(identityId, duty);
         return this;
     }
 

@@ -13,7 +13,7 @@ import java.util.Optional;
  *
  * 【组合边界】只有类型级仓储，不提供 DictionaryItem 级 find/save ——
  * 项必须随聚合整体加载与保存，禁止脱离类型直接操作（本体 1:N 组合）。
- * 【平台级全局】无 tenantId 过滤条件，字典对所有上下文开放（A9）。
+ * 【全局共享】字典对所有上下文开放（A9）。
  */
 public final class DictRepositories {
 

@@ -41,11 +41,6 @@ export const routes: RouteConfig[] = [
     ],
   },
   {
-    path: '/platform', name: '平台管理', icon: 'IconApps', children: [
-      { path: '/platform/tenant', name: '租户管理', icon: 'IconHome', permKey: 'system:tenant:list' },
-    ],
-  },
-  {
     path: '/audit', name: '审计中心', icon: 'IconEye', children: [
       { path: '/audit/log', name: '操作日志', icon: 'IconFile', permKey: 'audit:log:list' },
     ],
