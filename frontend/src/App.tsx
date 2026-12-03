@@ -34,7 +34,7 @@ function NoPermission() {
       <Result
         status="403"
         title="403 无权限"
-        subTitle="A1 / A15 / A16 / A17：当前履职身份的权限并集不包含该资源所需的 permKey（C10 统一映射）。"
+        subTitle="当前身份没有访问这个页面的权限。切换到有权限的身份，或返回工作台。"
         extra={<Button type="primary" onClick={() => window.location.href = '/dashboard'}>返回工作台</Button>}
       />
     </div>
@@ -86,11 +86,9 @@ export default function App() {
     void bootstrapSession()
       .then(() => setReady(true))
       .catch((e: unknown) => {
-        const err = e as { status?: number; axiom?: string; message?: string };
-        const detail = err?.message
-          ? `（${err.status ?? '?'} ${err.axiom ?? ''} ${err.message}）`
-          : '';
-        setBootError(`后端不可用或会话初始化失败${detail}，请确认 runtime-service 已启动后重试。`);
+        const err = e as { message?: string };
+        const detail = err?.message ? `：${err.message}` : '';
+        setBootError(`服务暂不可用${detail}，请稍后重试。`);
       });
   }, []);
 

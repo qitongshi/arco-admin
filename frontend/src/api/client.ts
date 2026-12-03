@@ -21,14 +21,6 @@ const API_BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) ?
 let currentDuty: AdminDuty = 'SYS_ADMIN';
 export function setApiDuty(duty: AdminDuty): void { currentDuty = duty; }
 
-/** C10 映射：领域公理 → HTTP 状态码 */
-export const HTTP_BY_AXIOM = {
-  401: ['A2', 'A14'],
-  403: ['A16', 'A17'],
-  409: ['A11', 'A13', 'A20'],
-  400: ['A18', 'A19', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A12', 'A22', 'A23'],
-} as const;
-
 export interface ApiError {
   status: number;
   axiom: string;
@@ -38,10 +30,10 @@ export interface ApiError {
 /** 统一错误解释（供 Message/Notification 展示） */
 export function explainError(status: number): string {
   switch (status) {
-    case 401: return '登录状态已失效，请重新登录（A2/A14）';
-    case 403: return '无权限执行该操作（A16/A17）';
-    case 409: return '资源状态冲突或唯一性冲突（A11/A13/A20）';
-    default: return '请求参数不合法或操作被领域规则拒绝（400）';
+    case 401: return '登录状态已失效，请重新登录';
+    case 403: return '当前身份无权执行该操作';
+    case 409: return '操作与当前状态冲突，请刷新后重试';
+    default: return '提交内容未通过校验，请检查后重试';
   }
 }
 

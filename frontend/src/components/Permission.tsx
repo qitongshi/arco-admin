@@ -20,7 +20,7 @@ export function Permission({ permKey, children, disabledFallback = false, reason
   if (can) return <>{children}</>;
   if (!disabledFallback) return null;
   return (
-    <Tooltip content={reason ?? `缺少权限标识 ${permKey}`}>
+    <Tooltip content={reason ?? '当前身份无权使用这个功能'}>
       <span style={{ display: 'inline-block', opacity: 0.45, pointerEvents: 'none', cursor: 'not-allowed' }}>
         {children}
       </span>

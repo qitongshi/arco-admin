@@ -121,9 +121,9 @@ export const menus: Menu[] = [
 // ---------------------------------------------------------------------------
 
 export const identities: UserIdentity[] = [
-  { identityId: 'id-001', email: 'admin@ontology.dev', mobile: '13800000001', identityStatus: 'ACTIVE', realNameVerified: true },
-  { identityId: 'id-002', email: 'sec@ontology.dev', mobile: '13800000002', identityStatus: 'ACTIVE', realNameVerified: true },
-  { identityId: 'id-003', email: 'audit@ontology.dev', mobile: '13800000003', identityStatus: 'ACTIVE', realNameVerified: true },
+  { identityId: 'id-001', email: 'admin@example.com', mobile: '13800000001', identityStatus: 'ACTIVE', realNameVerified: true },
+  { identityId: 'id-002', email: 'sec@example.com', mobile: '13800000002', identityStatus: 'ACTIVE', realNameVerified: true },
+  { identityId: 'id-003', email: 'audit@example.com', mobile: '13800000003', identityStatus: 'ACTIVE', realNameVerified: true },
   { identityId: 'id-004', email: 'zhang.san@acme.com', mobile: '13900000001', identityStatus: 'ACTIVE', realNameVerified: false },
   { identityId: 'id-005', email: 'li.si@acme.com', mobile: '13900000002', identityStatus: 'ACTIVE', realNameVerified: true },
   { identityId: 'id-006', email: 'wang.wu@bright.com', mobile: '13700000001', identityStatus: 'DISABLED', realNameVerified: true },

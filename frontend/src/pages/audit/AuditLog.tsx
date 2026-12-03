@@ -32,8 +32,8 @@ export default function AuditLog() {
 
   if (!canReadAudit()) {
     return (
-      <PageContainer title="操作日志" subtitle="本体概念：OperationLog（append-only 审计记录）">
-        <Alert type="error" content="A17 审计独占公理：完整明细读权限仅 AUDIT_ADMIN。SYS_ADMIN / SEC_ADMIN 零读权限（C10 映射为 HTTP 403）。请在右上角切换履职身份为「审计管理员」。" />
+      <PageContainer title="操作日志" subtitle="查看系统操作记录与审计日志">
+        <Alert type="error" content="操作日志的完整明细仅审计管理员可查看。请在右上角切换身份为「审计管理员」。" />
       </PageContainer>
     );
   }
@@ -54,7 +54,7 @@ export default function AuditLog() {
       title: 'costMs', dataIndex: 'costMs', width: 110,
       // A23：-1 是未知哨兵，不参与排序，展示为「—」
       sorter: (a, b) => (isKnownCost(a.costMs) && isKnownCost(b.costMs)) ? a.costMs - b.costMs : 0,
-      render: (v: number) => v === -1 ? <Tag size="small" color="gray">未知（-1 哨兵）</Tag> : `${v} ms`,
+      render: (v: number) => v === -1 ? <Tag size="small" color="gray">未采集</Tag> : `${v} ms`,
     },
     {
       title: '操作', width: 100, fixed: 'right',
@@ -68,11 +68,10 @@ export default function AuditLog() {
   return (
     <PageContainer
       title="操作日志"
-      subtitle="本体概念：OperationLog（A8 append-only，禁止更新与删除）"
-      axiomNote="A17：读权限仅 AUDIT_ADMIN，且审计员读取日志的行为本身也入日志（防监守自盗）。A23：costMs = -1 是未知/未采集哨兵，不得参与任何耗时聚合、P99、排序或告警阈值计算。A22：重复操作只有 OperationLog 留痕，不产生领域事件。"
+      subtitle="记录系统操作，仅供查看"
       extra={
         <Permission permKey="audit:log:export">
-          <Button icon={<IconDownload />} onClick={() => Message.info('A12：导出同样受 A8 脱敏约束')}>导出</Button>
+          <Button icon={<IconDownload />} onClick={() => Message.info('导出内容已做脱敏处理')}>导出</Button>
         </Permission>
       }
     >
@@ -81,7 +80,7 @@ export default function AuditLog() {
           <Input.Search placeholder="按操作人 / 操作 / URI 检索" allowClear onSearch={setKeyword} style={{ maxWidth: 420 }} />
         </Col>
         <Col span={8} style={{ textAlign: 'right', color: 'var(--color-text-3)', fontSize: 13 }}>
-          有效耗时样本 {knownCosts.length} 条 · 平均 {avg} ms · 已排除 {unknownCount} 条 -1 哨兵
+          有效耗时记录 {knownCosts.length} 条 · 平均 {avg} ms · 未采集 {unknownCount} 条
         </Col>
       </Row>
       <Table rowKey="logId" columns={columns} data={filtered}
@@ -89,17 +88,17 @@ export default function AuditLog() {
 
       <Drawer title="日志明细（脱敏后）" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={520}>
         {detail && <Descriptions column={1} data={[
-          { label: 'logId', value: detail.logId },
-          { label: 'occurredAt', value: detail.occurredAt },
-          { label: 'identityId（自然人）', value: detail.identityId },
-          { label: 'userId / username', value: `${detail.userId} / ${detail.username}` },
-          { label: 'module / operation', value: `${detail.module} / ${detail.operation}` },
-          { label: 'requestUri', value: detail.requestUri },
-          { label: 'httpMethod', value: detail.httpMethod },
-          { label: 'requestParams（脱敏）', value: detail.requestParams },
-          { label: 'resultStatus', value: detail.resultStatus },
-          { label: 'errorMsg（截断 2000）', value: detail.errorMsg || '—' },
-          { label: 'costMs', value: detail.costMs === -1 ? '未知（哨兵，不参与聚合）' : `${detail.costMs} ms` },
+          { label: '日志编号', value: detail.logId },
+          { label: '发生时间', value: detail.occurredAt },
+          { label: '身份标识', value: detail.identityId },
+          { label: '用户 / 账号', value: `${detail.userId} / ${detail.username}` },
+          { label: '模块 / 操作', value: `${detail.module} / ${detail.operation}` },
+          { label: '请求地址', value: detail.requestUri },
+          { label: '请求方法', value: detail.httpMethod },
+          { label: '请求参数（脱敏）', value: detail.requestParams },
+          { label: '结果', value: detail.resultStatus },
+          { label: '错误信息', value: detail.errorMsg || '—' },
+          { label: '耗时', value: detail.costMs === -1 ? '未采集' : `${detail.costMs} ms` },
         ]} />}
       </Drawer>
     </PageContainer>

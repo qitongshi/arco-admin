@@ -41,7 +41,7 @@ export default function DictManage() {
     { title: 'dictTypeCode', dataIndex: 'dictTypeCode', render: (v: string, r: DictionaryType) => (
       <Space size={4}>
         <code style={{ fontSize: 12 }}>{v}</code>
-        {FROZEN_CODES.includes(v) && <Tag size="small" color="red">A18 固化</Tag>}
+        {FROZEN_CODES.includes(v) && <Tag size="small" color="red">系统内置</Tag>}
         {r.builtIn && <Tag size="small" color="orange">内置</Tag>}
       </Space>
     ) },
@@ -49,28 +49,28 @@ export default function DictManage() {
   ];
 
   const itemColumns: TableProps<DictionaryItem>['columns'] = [
-    { title: 'itemLabel（显示）', dataIndex: 'itemLabel', width: 160 },
-    { title: 'itemValue（取值）', dataIndex: 'itemValue', width: 180, render: (v: string) => <code>{v}</code> },
+    { title: '显示名称', dataIndex: 'itemLabel', width: 160 },
+    { title: '取值', dataIndex: 'itemValue', width: 180, render: (v: string) => <code>{v}</code> },
     { title: 'sortOrder', dataIndex: 'sortOrder', width: 100 },
     { title: 'status', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
     {
       title: '操作', width: 200,
       render: (_: unknown, r: DictionaryItem) => frozen ? (
-        <Tag size="small">A18：禁止新增 / 停用 / 启用 / 改值</Tag>
+        <Tag size="small">系统内置，不可修改</Tag>
       ) : (
         <Space>
           <Permission permKey="system:dict:update">
-            <Button size="mini" type="text" onClick={() => Message.info('A9：itemValue 不可变；仅可改 itemLabel / sortOrder，变更发 DictionaryChanged')}>编辑</Button>
+            <Button size="mini" type="text" onClick={() => Message.info('取值不可修改，仅可编辑显示名称与排序')}>编辑</Button>
             <Popconfirm
               title={r.status === 'ENABLED' ? '停用该字典项？' : '启用该字典项？'}
               content={r.status === 'ENABLED'
-                ? 'A9 引用检查：被业务引用的字典项禁止停用（400 / DOMAIN_A19）'
-                : 'A19：启用使受控枚举值重新可见，必须发领域事件供前端缓存失效'}
+                ? '已被业务使用的选项不能停用'
+                : '启用后该选项将重新可见'}
               onOk={() => {
                 const next = r.status === 'ENABLED' ? 'DISABLED' : 'ENABLED';
                 setItems((prev) => prev.map((x) => x.dictItemId === r.dictItemId ? { ...x, status: next } : x));
                 invalidate(selectedCode); // 建模第 10 组：DictionaryChanged → 前端字典缓存失效
-                Message.success('已更新，前端字典缓存已失效（A19 / DictionaryChanged）');
+                Message.success('已更新');
               }}
             >
               <Button size="mini" type="text" status={r.status === 'ENABLED' ? 'danger' : 'success'}>
@@ -86,8 +86,7 @@ export default function DictManage() {
   return (
     <PageContainer
       title="字典管理"
-      subtitle="本体概念：DictionaryType / DictionaryItem（组合边界，禁止脱离类型直接操作项）"
-      axiomNote="A9：一切受控枚举下拉必须从字典上下文读取，禁止前端硬编码——本系统所有下拉均取 itemLabel/itemValue。A18：sys_member_status 与 sys_identity_status 取值集合由 A11 固化，运行时禁止新增项、停用项、修改 itemValue，且必须是两个不同 dictType。A19：普通字典项 ENABLED↔DISABLED 双向流转且幂等，变更发 DictionaryChanged 触发前端缓存失效。"
+      subtitle="管理业务下拉选项及其取值"
     >
       <Row gutter={16}>
         <Col span={9}>
@@ -123,11 +122,11 @@ export default function DictManage() {
 
       <Modal
         title="新增字典项" visible={modalOpen} onCancel={() => setModalOpen(false)}
-        onOk={() => { Message.info('A9：itemValue 类型内唯一且不可变；A7：内置字典禁物理删除'); setModalOpen(false); }}
+        onOk={() => { Message.info('取值不可重复，新增后不可修改'); setModalOpen(false); }}
       >
         <Form form={form} layout="vertical">
-          <Form.Item field="itemLabel" label="itemLabel（显示文案）" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item field="itemValue" label="itemValue（取值，不可变）" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item field="itemLabel" label="显示名称" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item field="itemValue" label="取值" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item field="sortOrder" label="sortOrder"><InputNumber defaultValue={1} /></Form.Item>
         </Form>
       </Modal>
@@ -141,7 +140,7 @@ function AlertFrozen() {
       background: 'var(--color-warning-light-1)', border: '1px solid var(--color-warning-light-2)',
       borderRadius: 4, padding: '8px 12px', marginBottom: 12, fontSize: 13,
     }}>
-      该字典为 <b>A18 系统状态字典</b>：取值集合由 A11 固化，恒为 ENABLED，不参与 A19 状态回流。前端已隐藏新增 / 停用 / 启用 / 改值操作。
+      该字典为 <b>系统内置字典</b>：取值由系统固定，不能新增、停用、启用或修改取值。
     </div>
   );
 }

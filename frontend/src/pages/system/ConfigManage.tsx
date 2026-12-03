@@ -26,9 +26,9 @@ export default function ConfigManage() {
     void mutateApi.changeConfigValue(editing.config.configId, editing.value)
       .then((saved) => {
         if (isNoop(saved as unknown as Record<string, unknown>)) {
-          Message.info('A22：目标值与当前相同，幂等无操作，不产生 ConfigChanged 事件');
+          Message.info('配置值未变化，无需保存');
         } else {
-          Message.success('已保存；A10 类型匹配已由后端领域层校验');
+          Message.success('已保存');
         }
         setEditing(null); reload();
       })
@@ -82,8 +82,7 @@ export default function ConfigManage() {
   return (
     <PageContainer
       title="系统配置"
-      subtitle="本体概念：SystemConfig（键值形态的全局基础配置）"
-      axiomNote="A10：configValue 必须与 valueType 匹配；C04：本体 §3 六属性保持不变，配置维度仅作为查询参数/事件分区/存储层物理列，前端 TS interface 不额外携带维度字段；A22：值未变即幂等，不发 ConfigChanged 事件。"
+      subtitle="管理系统的全局基础配置"
       extra={<Input.Search placeholder="按 configKey / 描述检索" allowClear onSearch={setKeyword} style={{ width: 280 }} />}
     >
       <Table rowKey="configId" columns={columns} data={filtered}
@@ -92,7 +91,7 @@ export default function ConfigManage() {
       <Modal title={`修改配置 · ${editing?.config.configKey ?? ''}`} visible={!!editing} onCancel={() => setEditing(null)} onOk={save}>
         {editing && (
           <Form layout="vertical">
-            <Form.Item label="valueType（不可变）">
+            <Form.Item label="取值类型">
               <Select value={editing.config.valueType} disabled>
                 <Select.Option value="STRING">STRING</Select.Option>
                 <Select.Option value="NUMBER">NUMBER</Select.Option>
@@ -100,7 +99,7 @@ export default function ConfigManage() {
                 <Select.Option value="JSON">JSON</Select.Option>
               </Select>
             </Form.Item>
-            <Form.Item label={`configValue（A10：必须与 ${editing.config.valueType} 匹配）`}>
+            <Form.Item label="配置值">
               {renderValueControl(editing)}
             </Form.Item>
           </Form>

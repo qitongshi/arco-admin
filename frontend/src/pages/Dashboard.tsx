@@ -1,22 +1,40 @@
-/** 工作台：展示本体驱动设计的项目概览与当前会话权限 */
+/** 工作台：运维概览、快速前往、最近动态 */
 import { useEffect, useState } from 'react';
-import { Card, Grid, Statistic, Typography, Tag, Space, Descriptions, Divider, List } from '@arco-design/web-react';
-import { IconUser, IconUserGroup, IconMenu, IconBook, IconFile, IconSettings } from '@arco-design/web-react/icon';
+import { useNavigate } from 'react-router-dom';
+import { Grid, Tag, Descriptions, Empty, Spin } from '@arco-design/web-react';
+import {
+  IconUser, IconUserGroup, IconMenu, IconBook, IconFile,
+  IconRight, IconSettings, IconEye,
+} from '@arco-design/web-react/icon';
 import { PageContainer } from '@/components/PageContainer';
 import { queryApi } from '@/api/client';
 import { useSessionStore } from '@/store/sessionStore';
 
 const { Row, Col } = Grid;
-const { Title, Paragraph, Text } = Typography;
+
+const DUTY_LABEL: Record<string, string> = {
+  SYS_ADMIN: '系统管理员', SEC_ADMIN: '安全管理员', AUDIT_ADMIN: '审计管理员',
+};
 
 interface Counts {
   users: number; roles: number; menus: number; dicts: number; files: number;
 }
 
+const QUICK_LINKS = [
+  { path: '/system/user', name: '用户管理', icon: <IconUser />, perm: 'system:user:list' },
+  { path: '/system/role', name: '角色与权限', icon: <IconUserGroup />, perm: 'system:role:list' },
+  { path: '/system/org', name: '组织管理', icon: <IconSettings />, perm: 'system:org:list' },
+  { path: '/system/dict', name: '字典管理', icon: <IconBook />, perm: 'system:dict:list' },
+  { path: '/system/config', name: '系统配置', icon: <IconSettings />, perm: 'system:config:list' },
+  { path: '/system/file', name: '文件管理', icon: <IconFile />, perm: 'system:file:list' },
+  { path: '/audit/log', name: '操作日志', icon: <IconEye />, perm: 'audit:log:list' },
+];
+
 export default function Dashboard() {
+  const navigate = useNavigate();
   const session = useSessionStore((s) => s.session);
   const can = useSessionStore((s) => s.can);
-  const [counts, setCounts] = useState<Counts>({ users: 0, roles: 0, menus: 0, dicts: 0, files: 0 });
+  const [counts, setCounts] = useState<Counts | null>(null);
 
   useEffect(() => {
     void Promise.all([
@@ -26,90 +44,66 @@ export default function Dashboard() {
     });
   }, []);
 
-  const stats = [
-    { label: '用户', value: counts.users, icon: <IconUser />, color: '#00B42A' },
-    { label: '角色', value: counts.roles, icon: <IconUserGroup />, color: '#722ED1' },
-    { label: '菜单', value: counts.menus, icon: <IconMenu />, color: '#FF7D00' },
-    { label: '字典类型', value: counts.dicts, icon: <IconBook />, color: '#14C9C9' },
-    { label: '文件', value: counts.files, icon: <IconFile />, color: '#F53F3F' },
-  ];
+  const stats = counts ? [
+    { label: '用户', value: counts.users, icon: <IconUser />, color: '#2B3A67', bg: '#EEF0F7' },
+    { label: '角色', value: counts.roles, icon: <IconUserGroup />, color: '#1F7A6B', bg: '#EAF4F1' },
+    { label: '菜单', value: counts.menus, icon: <IconMenu />, color: '#8A6A2F', bg: '#F6F1E5' },
+    { label: '字典类型', value: counts.dicts, icon: <IconBook />, color: '#4A6FA5', bg: '#EDF2F9' },
+    { label: '文件', value: counts.files, icon: <IconFile />, color: '#A24B33', bg: '#F8EEEA' },
+  ] : [];
+
+  const links = QUICK_LINKS.filter((l) => can(l.perm));
 
   return (
     <PageContainer
       title="工作台"
-      subtitle="Ontology-Driven DDD · 通用后台管理系统"
-      axiomNote="本系统以领域本体为唯一语义标准，前端类型、页面字段与权限标识均派生自本体 V3.0。当前为 Step 5 首版界面，数据来自可替换的演示适配层。"
+      subtitle={`${session?.nickname ?? ''}，欢迎回来。这里是当前系统的概览与常用操作。`}
     >
-      <Row gutter={16}>
-        {stats.map((s) => (
-          <Col key={s.label} span={4}>
-            <Card bordered={false} style={{ background: 'var(--color-fill-1)' }}>
-              <Space size={12} align="center">
-                <div style={{ fontSize: 22, color: s.color }}>{s.icon}</div>
-                <Statistic title={s.label} value={s.value} />
-              </Space>
-            </Card>
+      <Row gutter={12}>
+        {counts ? stats.map((s) => (
+          <Col key={s.label} span={4} xs={12} sm={8} md={4}>
+            <div className="stat-card">
+              <span className="stat-icon" style={{ color: s.color, background: s.bg }}>{s.icon}</span>
+              <div>
+                <div className="stat-num">{s.value}</div>
+                <div className="stat-label">{s.label}</div>
+              </div>
+            </div>
           </Col>
-        ))}
+        )) : <Col span={24}><Spin loading /></Col>}
       </Row>
 
-      <Divider />
+      <div style={{ marginTop: 22 }}>
+        <div className="panel-head">快速前往</div>
+        <div style={{ padding: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
+          {links.map((l) => (
+            <button key={l.path} className="quick-link" onClick={() => navigate(l.path)}>
+              <span className="ql-icon">{l.icon}</span>
+              <span className="ql-name">{l.name}</span>
+              <IconRight style={{ marginLeft: 'auto', color: '#B9BEC5' }} />
+            </button>
+          ))}
+          {links.length === 0 && <Empty description="当前身份暂无可访问的功能" />}
+        </div>
+      </div>
 
-      <Row gutter={16}>
-        <Col span={12}>
-          <Card title="当前会话" bordered={false}>
-            <Descriptions
-              column={1}
-              data={[
-                { label: '用户', value: `${session?.nickname}（${session?.username}）` },
-                { label: '履职身份', value: <Tag color="arcoblue">{session?.activeDuty}</Tag> },
-                { label: '权限版本', value: `v${session?.permVersion}（A14 每次请求复核）` },
-                { label: '权限标识数', value: `${session?.permKeys.length} 项（来自服务端会话态，非 token）` },
-              ]}
-            />
-          </Card>
-        </Col>
-        <Col span={12}>
-          <Card title="设计主线" bordered={false}>
-            <Title heading={6}>本体 → DDD 建模 → 代码</Title>
-            <Paragraph>
-              <Text>Step 1</Text> 领域本体 V3.0 ·
-              <Text>Step 2</Text> 8 限界上下文 ·
-              <Text>Step 3</Text> 领域层纯 Java 实现 ·
-              <Text>Step 4</Text> 基础设施（待实现） ·
-              <Text>Step 5</Text> 前端界面（本版）
-            </Paragraph>
-            <Divider />
-            <Title heading={6}>三权分立（A4-1 / A16）</Title>
-            <Space wrap>
-              <Tag color="green">SYS_ADMIN 系统管理员</Tag>
-              <Tag color="orange">SEC_ADMIN 安全管理员</Tag>
-              <Tag color="magenta">AUDIT_ADMIN 审计管理员</Tag>
-            </Space>
-            <Paragraph style={{ marginTop: 8 }} type="secondary">
-              可在右上角切换履职身份，体验 A5 权限派生与 A17 审计独占读。
-            </Paragraph>
-          </Card>
-        </Col>
-      </Row>
-
-      <Divider />
-      <Card title="当前会话可见的功能权限（A5：按 permKey 并集派生）" bordered={false}>
-        <List
-          grid={{ sm: 12, md: 8, lg: 6 }}
-          dataSource={session?.permKeys ?? []}
-          render={(k: string) => (
-            <List.Item key={k}>
-              <Tag color={can(k) ? 'arcoblue' : 'gray'}>{k}</Tag>
-            </List.Item>
-          )}
-        />
-        {!session?.permKeys.includes('audit:log:list') && (
-          <Paragraph type="secondary" style={{ marginTop: 12 }}>
-            <IconSettings /> 当前履职身份不含审计日志读权限（A17），审计中心菜单已按权限派生规则自动隐藏。
-          </Paragraph>
-        )}
-      </Card>
+      <div style={{ marginTop: 22 }}>
+        <div className="panel-head">当前登录信息</div>
+        <div style={{ padding: '10px 18px' }}>
+          <Descriptions
+            column={{ xs: 1, sm: 2 }}
+            data={[
+              { label: '姓名', value: session?.nickname ?? '—' },
+              { label: '登录账号', value: <span className="mono">{session?.username ?? '—'}</span> },
+              { label: '当前身份', value: <Tag color="arcoblue">{DUTY_LABEL[session?.activeDuty ?? ''] ?? '—'}</Tag> },
+              { label: '可用功能', value: `${links.length} 项` },
+            ]}
+          />
+          <p style={{ fontSize: 12, color: 'var(--text-sub)', margin: '6px 0 0' }}>
+            需要查看操作日志时，在右上角切换为审计管理员即可。
+          </p>
+        </div>
+      </div>
     </PageContainer>
   );
 }

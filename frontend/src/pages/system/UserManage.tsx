@@ -47,7 +47,7 @@ export default function UserManage() {
     { title: '用户名', dataIndex: 'username', width: 130 },
     { title: '昵称', dataIndex: 'nickname', width: 110 },
     {
-      title: '身份凭证（A13 全局唯一）', dataIndex: 'identityId', width: 200,
+      title: '身份凭证', dataIndex: 'identityId', width: 200,
       render: (_: unknown, r: User) => {
         const id = identityOf(r.identityId);
         return <Space size={4}><Tag size="small">{r.identityId}</Tag><span>{id?.email ?? id?.mobile ?? '—'}</span></Space>;
@@ -55,7 +55,7 @@ export default function UserManage() {
     },
     { title: '所属组织', dataIndex: 'orgId', width: 140, render: (v: string) => orgNameOf(v) },
     { title: '状态', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={v} /> },
-    { title: 'userType', dataIndex: 'userType', width: 100, render: (v: string) => <Tag size="small">{v}</Tag> },
+    { title: '用户类型', dataIndex: 'userType', width: 100, render: (v: string) => <Tag size="small">{v === 'NORMAL' ? '普通用户' : v}</Tag> },
     {
       title: '操作', width: 190, fixed: 'right',
       render: (_: unknown, r: User) => (
@@ -66,17 +66,17 @@ export default function UserManage() {
           </Permission>
           <Permission permKey="system:user:disable">
             {r.status === 'DISABLED' ? (
-              <Popconfirm title="确认启用该成员？（A11：DISABLED→ACTIVE）" onOk={() => {
+              <Popconfirm title="确认启用该成员？" onOk={() => {
                 void mutateApi.enableUser(r.userId).then((u) => {
-                  Message.success(`已启用：${u.nickname}（A11 领域状态机）`); reload();
+                  Message.success(`已启用：${u.nickname}`); reload();
                 }).catch(showError);
               }}>
                 <Button size="mini" type="text" icon={<IconRefresh />}>启用</Button>
               </Popconfirm>
             ) : (
-              <Popconfirm title="确认停用该成员？（A11，重复停用按 A22 幂等）" onOk={() => {
+              <Popconfirm title="确认停用该成员？" onOk={() => {
                 void mutateApi.disableUser(r.userId).then((u) => {
-                  Message.success(`已停用：${u.nickname}（A11 领域状态机）`); reload();
+                  Message.success(`已停用：${u.nickname}`); reload();
                 }).catch(showError);
               }}>
                 <Button size="mini" type="text" status="danger" icon={<IconStop />}>停用</Button>
@@ -91,11 +91,10 @@ export default function UserManage() {
   return (
     <PageContainer
       title="用户管理"
-      subtitle="本体概念：User（系统成员） / UserIdentity（自然人身份）"
-      axiomNote="A1：成员与身份分层；A13：username / email / mobile 全局唯一；A11：ACTIVE↔DISABLED、ACTIVE→LOCKED→ACTIVE；passwordHash 永不出现在前端。"
+      subtitle="管理系统成员及其登录身份"
       extra={
         <Permission permKey="system:user:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增成员涉及身份注册 Saga，属 C19 生产适配器范围，本版未开放命令接口')}>新增用户</Button>
+          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增用户功能暂未开放')}>新增用户</Button>
         </Permission>
       }
     >
@@ -121,19 +120,19 @@ export default function UserManage() {
             return mutateApi.editUserNickname(editTarget.userId, values.nickname as string)
               .then((u) => {
                 Message.success(isNoop(u as unknown as Record<string, unknown>)
-                  ? 'A22：同值无操作，未产生领域事件' : `已保存：${u.nickname}`);
+                  ? '内容未变化，无需保存' : `已保存：${u.nickname}`);
                 setModalOpen(false); reload();
               }).catch(showError);
           });
         }}
       >
         <Form form={form} layout="vertical">
-          <Form.Item field="nickname" label="nickname（本体 User.nickname）" rules={[{ required: true }]}>
-            <Input placeholder="昵称；同值提交按 A22 幂等无操作" />
+          <Form.Item field="nickname" label="昵称" rules={[{ required: true }]}>
+            <Input placeholder="请输入昵称" />
           </Form.Item>
         </Form>
         <div style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
-          A11 状态机与 A22 幂等由后端 domain 聚合执行；提交在服务端校验并按 A8 留痕。
+          昵称仅在内容变化时保存，所有操作都会记录在操作日志中。
         </div>
       </Modal>
 

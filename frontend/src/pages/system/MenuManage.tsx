@@ -39,11 +39,10 @@ export default function MenuManage() {
   return (
     <PageContainer
       title="菜单管理"
-      subtitle="本体概念：Menu（运行时导航资源，与 Permission 分离）"
-      axiomNote="A5：按钮/路由判定一律以 Role∩Permission 的 permKey 为准；Menu.permKey 仅展示绑定，不是判定依据；角色可见菜单由权限并集在 Menu 树上投影派生，不存储 Role↔Menu 关系。A20：菜单树允许多个顶级节点，禁止把节点移动到自身子树内。"
+      subtitle="管理系统菜单与导航入口"
       extra={
         <Permission permKey="system:menu:update">
-          <Button type="primary" onClick={() => Message.info('A20：新增/移动需通过单父无环规约校验，冲突返回 409')}>新增菜单</Button>
+          <Button type="primary" onClick={() => Message.info('新增菜单功能暂未开放')}>新增菜单</Button>
         </Permission>
       }
     >
@@ -70,21 +69,21 @@ export default function MenuManage() {
                 { label: 'parentId', value: selected.parentId ?? 'null（顶级）' },
                 { label: 'routePath', value: selected.routePath },
                 { label: 'componentPath', value: selected.componentPath },
-                { label: 'permKey', value: selected.permKey ?? '空（A5：全员可见）' },
+                { label: '权限标识', value: selected.permKey ?? '空（全员可见）' },
                 { label: 'visible', value: String(selected.visible) },
                 { label: 'sortOrder', value: String(selected.sortOrder) },
                 { label: 'status', value: selected.status },
               ]} />
             ) : (
               <Space direction="vertical">
-                <span style={{ color: 'var(--color-text-3)' }}>点击左侧节点查看本体属性</span>
+                <span style={{ color: 'var(--color-text-3)' }}>点击左侧节点查看详情</span>
                 <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
-                  目录节点按子节点反推可见性；permKey 为空且 visible=true → 全员可见。
+                  目录节点的可见性由子节点决定；未绑定权限标识且可见时，所有人均可见。
                 </span>
               </Space>
             )}
           </Card>
-          <Card title="权限项（Permission）" bordered={false} style={{ marginTop: 16 }}>
+          <Card title="权限项" bordered={false} style={{ marginTop: 16 }}>
             <Space direction="vertical" size={4}>
               {perms.slice(0, 8).map((p) => (
                 <Space key={p.permissionId} size={6}>

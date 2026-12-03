@@ -27,10 +27,10 @@ export default function FileManage() {
   const handleBeforeUpload = (file: File) => {
     // A23 款 1：0 字节空文件为非法值，FileSize 构造期即按 A12 拒绝
     if (file.size <= 0) {
-      setRejected(`${file.name}：0 字节空文件违反 A23（fileSize > 0），已在构造期拒绝`);
+      setRejected(`${file.name}：不能上传 0 字节的空文件`);
       return false;
     }
-    Message.success(`${file.name}（${formatSize(file.size)}）通过 A23 值域校验；类型白名单由 FileTypeWhitelistSpec 校验`);
+    Message.success(`${file.name}（${formatSize(file.size)}）校验通过`);
     return false; // 演示版不真正上传
   };
 
@@ -48,10 +48,10 @@ export default function FileManage() {
         <Permission permKey="system:file:delete">
           <Popconfirm
             title="确认删除文件？"
-            content="A12：这是逻辑删除，二进制流由 infrastructure 异步物理清理，不做「已彻底清除」的即时反馈。"
+            content="删除后文件将不再显示，存储空间会由系统在后台清理。"
             onOk={() => {
               void mutateApi.deleteFile(r.fileId).then(() => {
-                Message.success('已逻辑删除；FileDeleted 事件已由领域层产生并按 A8 留痕（A12 异步物理清理由生产适配器承担）');
+                Message.success('已删除');
                 reload();
               }).catch((e: unknown) => {
                 const err = e as ApiError;
@@ -69,8 +69,7 @@ export default function FileManage() {
   return (
     <PageContainer
       title="文件管理"
-      subtitle="本体概念：FileResource（只存元数据，不含二进制流）"
-      axiomNote="A23 款 1：fileSize 值域 long > 0，0 字节空文件为非法值，上传入口在 FileSize 构造期即拒绝；A12：只存元数据，逻辑删除 + 异步物理清理。"
+      subtitle="管理已上传文件及其元数据"
       extra={
         <Space>
           <Permission permKey="system:file:upload">

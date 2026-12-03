@@ -1,12 +1,10 @@
 /**
- * Arco Admin Pro 布局：Sider 菜单 + Header + 面包屑 + Content
- * 菜单可见性由 A5 权限派生；Header 支持切换履职身份（A16 换发会话）。
+ * 后台布局：深墨侧栏 + 顶栏 + 面包屑 + 内容区。
+ * 菜单按当前身份可见权限过滤；顶栏可切换履职身份，切换后权限即时生效。
  */
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
-import {
-  Layout, Menu, Breadcrumb, Dropdown, Avatar, Button, Space, Tag, Message,
-} from '@arco-design/web-react';
+import { Layout, Menu, Dropdown, Avatar, Button, Space, Tag, Message } from '@arco-design/web-react';
 import {
   IconDashboard, IconSettings, IconUser, IconUserGroup, IconMenu,
   IconMindMapping, IconBook, IconStorage, IconFolder,
@@ -30,6 +28,12 @@ const ICONS: Record<string, React.ReactNode> = {
 
 const DUTY_LABEL: Record<AdminDuty, string> = {
   SYS_ADMIN: '系统管理员', SEC_ADMIN: '安全管理员', AUDIT_ADMIN: '审计管理员',
+};
+const DUTY_CLASS: Record<AdminDuty, string> = {
+  SYS_ADMIN: 'duty-sys', SEC_ADMIN: 'duty-sec', AUDIT_ADMIN: 'duty-audit',
+};
+const DUTY_COLOR: Record<AdminDuty, string> = {
+  SYS_ADMIN: '#2B3A67', SEC_ADMIN: '#1F7A6B', AUDIT_ADMIN: '#A24B33',
 };
 
 function renderMenu(config: RouteConfig[]) {
@@ -71,37 +75,40 @@ export default function PageLayout() {
 
   const handleDuty = async (duty: AdminDuty) => {
     await switchDuty(duty);
-    Message.success(`已切换履职身份：${DUTY_LABEL[duty]}（会话已换发，权限即时生效）`);
-    // A14：权限撤销零延迟。若当前页在新会话下不可见，跳到第一个可访问页
+    Message.success(`已切换为${DUTY_LABEL[duty]}，可见功能已更新`);
+    // 切换后若当前页不在新身份可见范围内，跳到该身份的首个可访问页
     const nextPerms = duty === 'AUDIT_ADMIN'
       ? ['audit:log:list']
       : duty === 'SEC_ADMIN'
         ? ['system:role:list', 'system:menu:list', 'system:dict:list']
-        : leaves.map((l) => l.path);
-    if (duty === 'AUDIT_ADMIN' || duty === 'SEC_ADMIN') {
+        : null;
+    if (nextPerms) {
       const first = flattenLeaves(routes).find((r) => r.permKey && nextPerms.includes(r.permKey!));
       navigate(first?.path ?? '/dashboard');
+    } else {
+      navigate('/dashboard');
     }
   };
+
+  const currentDuty = session?.activeDuty ?? 'SYS_ADMIN';
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider
+        className="admin-sider"
         collapsed={collapsed}
         onCollapse={setCollapsed}
-        width={220}
-        style={{ background: '#fff', borderRight: '1px solid var(--color-border-2)' }}
+        width={216}
         trigger={null}
       >
-        <div style={{
-          height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontWeight: 700, fontSize: collapsed ? 14 : 16, color: 'var(--color-text-1)',
-          borderBottom: '1px solid var(--color-border-2)', whiteSpace: 'nowrap',
-        }}>
-          {collapsed ? 'OA' : '通用后台管理'}
-        </div>
-        <div style={{ padding: '8px 12px', fontSize: 12, color: 'var(--color-text-3)' }}>
-          Ontology-Driven DDD
+        <div className="brand-lockup" title="通用后台管理">
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+          {!collapsed && (
+            <span className="brand-text">
+              <strong>通用后台</strong>
+              <span>admin console</span>
+            </span>
+          )}
         </div>
         <Menu
           selectedKeys={[location.pathname]}
@@ -114,47 +121,56 @@ export default function PageLayout() {
       </Sider>
 
       <Layout>
-        <Header style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 20px', height: 60, background: '#fff',
-          borderBottom: '1px solid var(--color-border-2)',
-        }}>
-          <Space>
+        <Header className="admin-header">
+          <Space size={4}>
             <Button
               size="mini" type="text"
               icon={collapsed ? <IconMenuUnfold /> : <IconMenuFold />}
               onClick={() => setCollapsed((v) => !v)}
+              aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
             />
-            <Breadcrumb>
-              {crumbs.map((c) => <Breadcrumb.Item key={c}>{c}</Breadcrumb.Item>)}
-            </Breadcrumb>
+            <nav aria-label="面包屑">
+              {crumbs.map((c, i) => (
+                <span key={c}>
+                  {i > 0 && <span className="crumb-sep">/</span>}
+                  <span className={i === crumbs.length - 1 ? 'crumb-current' : ''}>{c}</span>
+                </span>
+              ))}
+            </nav>
           </Space>
 
-          <Space size={16}>
-            <Tag color="arcoblue">本体 V3.0</Tag>
-            <Dropdown
-              position="br"
-              droplist={
-                <Menu onClickMenuItem={(k) => void handleDuty(k as AdminDuty)}>
-                  <Menu.Item key="SYS_ADMIN">系统管理员 <IconSwap style={{ marginLeft: 8 }} /></Menu.Item>
-                  <Menu.Item key="SEC_ADMIN">安全管理员 <IconSwap style={{ marginLeft: 8 }} /></Menu.Item>
-                  <Menu.Item key="AUDIT_ADMIN">审计管理员 <IconSwap style={{ marginLeft: 8 }} /></Menu.Item>
-                </Menu>
-              }
-            >
-              <Space style={{ cursor: 'pointer' }}>
-                <Avatar size={28} style={{ backgroundColor: '#165DFF' }}>
-                  {session?.nickname?.slice(0, 1) ?? 'U'}
-                </Avatar>
-                <span>{session?.nickname}</span>
-                <Tag size="small">{DUTY_LABEL[session?.activeDuty ?? 'SYS_ADMIN']}</Tag>
-                <IconDown />
-              </Space>
-            </Dropdown>
-          </Space>
+          <Dropdown
+            position="br"
+            droplist={
+              <Menu onClickMenuItem={(k) => void handleDuty(k as AdminDuty)}>
+                {(Object.keys(DUTY_LABEL) as AdminDuty[]).map((d) => (
+                  <Menu.Item key={d}>
+                    <span className={`duty-dot ${DUTY_CLASS[d]}`} style={{ marginRight: 10 }} />
+                    {DUTY_LABEL[d]}
+                    {d === currentDuty && <IconSwap style={{ marginLeft: 8, opacity: 0.5 }} />}
+                  </Menu.Item>
+                ))}
+              </Menu>
+            }
+          >
+            <Space size={10} style={{ cursor: 'pointer' }}>
+              <Avatar size={30} style={{ backgroundColor: DUTY_COLOR[currentDuty] }}>
+                {session?.nickname?.slice(0, 1) ?? 'U'}
+              </Avatar>
+              <span>{session?.nickname ?? '未登录'}</span>
+              <Tag size="small" style={{
+                color: DUTY_COLOR[currentDuty],
+                background: `${DUTY_COLOR[currentDuty]}14`,
+                borderColor: `${DUTY_COLOR[currentDuty]}33`,
+              }}>
+                {DUTY_LABEL[currentDuty]}
+              </Tag>
+              <IconDown />
+            </Space>
+          </Dropdown>
         </Header>
 
-        <Content style={{ padding: 20, background: 'var(--color-fill-1)', overflow: 'auto' }}>
+        <Content className="admin-content">
           <Outlet />
         </Content>
       </Layout>

@@ -41,7 +41,7 @@ export default function RoleManage() {
     { title: 'status', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={v} /> },
     {
       title: 'builtIn', dataIndex: 'builtIn', width: 90,
-      render: (v: boolean) => v ? <Tag color="red">是 · 禁删</Tag> : <Tag>否</Tag>,
+      render: (v: boolean) => v ? <Tag color="red">是 · 不可删除</Tag> : <Tag>否</Tag>,
     },
     {
       title: '操作', width: 170, fixed: 'right',
@@ -53,7 +53,7 @@ export default function RoleManage() {
           </Permission>
           {/* A7：builtIn 角色不提供删除，只允许停用；此处连停用也隐藏，体现三员角色固化 */}
           {!r.builtIn && (
-            <Button size="mini" type="text" status="danger" onClick={() => Message.info('A7：内置角色禁物理删除，仅可停用')}>停用</Button>
+            <Button size="mini" type="text" status="danger" onClick={() => Message.info('内置角色不能删除，仅可停用')}>停用</Button>
           )}
         </Space>
       ),
@@ -70,11 +70,10 @@ export default function RoleManage() {
   return (
     <PageContainer
       title="角色管理"
-      subtitle="本体概念：Role（含三员角色）/ Permission / DataScopeRule"
-      axiomNote="A4-1：三员角色均 builtIn=true；A7：内置角色禁止物理删除、不可改 roleKey；风险第 4 条要求三员角色不进入常规角色列表；A6：dataScope 默认 SELF，禁止把 SELF 实现为主属组织。"
+      subtitle="管理角色及其权限分配"
       extra={
         <Permission permKey="system:role:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色将校验 A13 roleKey 全局唯一')}>新增角色</Button>
+          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增角色功能暂未开放')}>新增角色</Button>
         </Permission>
       }
     >
@@ -96,7 +95,7 @@ export default function RoleManage() {
             { label: 'adminDutyType', value: detail.adminDutyType ?? '—' },
             { label: 'dataScope', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
             { label: 'status', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
-            { label: 'builtIn', value: detail.builtIn ? 'true（A7 禁删 / 不改 key）' : 'false' },
+            { label: 'builtIn', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否' },
           ]} />
         )}
       </Drawer>
@@ -104,10 +103,10 @@ export default function RoleManage() {
       <Modal
         title={`角色授权 · ${grantRole?.roleName ?? ''}`}
         visible={!!grantRole} onCancel={() => setGrantRole(null)}
-        onOk={() => { Message.success(`已提交 ${checked.length} 项 permKey（A5：判定以并集为准；A14 撤销零延迟）`); setGrantRole(null); }}
+        onOk={() => { Message.success(`已提交 ${checked.length} 项权限标识`); setGrantRole(null); }}
       >
         <p style={{ color: 'var(--color-text-3)', marginTop: 0 }}>
-          勾选 Permission.permKey；Menu.permKey 仅做展示绑定，不作为判定依据。
+          勾选需要授予的权限；菜单关联的权限仅用于展示，不影响权限判定。
         </p>
         <Checkbox.Group value={checked} onChange={(v) => setChecked(v as string[])} direction="vertical">
           {perms.map((p) => (
