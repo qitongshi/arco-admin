@@ -1,14 +1,16 @@
-/** 用户管理：本体 User / UserIdentity 双聚合视图 */
+/** 用户管理：管理系统成员及其登录身份 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Button, Space, Modal, Form, Input, Message, Popconfirm, Drawer, Descriptions, Tag } from '@arco-design/web-react';
-import { IconPlus, IconEdit, IconStop, IconRefresh } from '@arco-design/web-react/icon';
+import {
+  Table, Button, Space, Modal, Form, Input, Message, Popconfirm, Drawer, Descriptions, Tag,
+} from '@arco-design/web-react';
+import { IconPlus, IconStop, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { SearchForm } from '@/components/SearchForm';
 import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
-import { queryApi, mutateApi, isNoop, type ApiError } from '@/api/client';
+import { queryApi, mutateApi, isNoop, explainError, type ApiError } from '@/api/client';
 import { DICT_MEMBER_STATUS } from '@/types/ontology';
 import type { User, UserIdentity, Organization } from '@/types/ontology';
 
@@ -31,7 +33,7 @@ export default function UserManage() {
 
   const showError = (e: unknown) => {
     const err = e as ApiError;
-    Message.error(`${err.status} ${err.axiom ?? ''}：${err.message ?? '操作失败'}`);
+    Message.error(err.message || explainError(err.status));
   };
 
   const filtered = useMemo(() => data.filter((u) =>
@@ -43,24 +45,29 @@ export default function UserManage() {
   const orgNameOf = (id: string) => orgs.find((o) => o.orgId === id)?.orgName ?? id;
 
   const columns: TableProps<User>['columns'] = [
-    { title: 'userId', dataIndex: 'userId', width: 110 },
-    { title: '用户名', dataIndex: 'username', width: 130 },
-    { title: '昵称', dataIndex: 'nickname', width: 110 },
+    { title: '用户编号', dataIndex: 'userId', width: 120 },
+    { title: '用户名', dataIndex: 'username', width: 140 },
+    { title: '昵称', dataIndex: 'nickname', width: 120 },
     {
-      title: '身份凭证', dataIndex: 'identityId', width: 200,
+      title: '登录凭证', dataIndex: 'identityId', width: 205,
       render: (_: unknown, r: User) => {
         const id = identityOf(r.identityId);
-        return <Space size={4}><Tag size="small">{r.identityId}</Tag><span>{id?.email ?? id?.mobile ?? '—'}</span></Space>;
+        return (
+          <Space size={4} wrap={false}>
+            <Tag size="small">{r.identityId}</Tag>
+            <span style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{id?.email ?? id?.mobile ?? '—'}</span>
+          </Space>
+        );
       },
     },
-    { title: '所属组织', dataIndex: 'orgId', width: 140, render: (v: string) => orgNameOf(v) },
-    { title: '状态', dataIndex: 'status', width: 100, render: (v: string) => <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={v} /> },
-    { title: '用户类型', dataIndex: 'userType', width: 100, render: (v: string) => <Tag size="small">{v === 'NORMAL' ? '普通用户' : v}</Tag> },
+    { title: '所属组织', dataIndex: 'orgId', width: 150, render: (v: string) => orgNameOf(v) },
+    { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={v} /> },
+    { title: '用户类型', dataIndex: 'userType', width: 110, render: (v: string) => <Tag size="small">{v === 'NORMAL' ? '普通用户' : v}</Tag> },
     {
       title: '操作', width: 190, fixed: 'right',
       render: (_: unknown, r: User) => (
-        <Space>
-          <Button size="mini" type="text" icon={<IconEdit />} onClick={() => setDetail(r)}>详情</Button>
+        <Space size={4}>
+          <Button size="mini" type="text" onClick={() => setDetail(r)}>详情</Button>
           <Permission permKey="system:user:update">
             <Button size="mini" type="text" onClick={() => { setEditTarget(r); form.setFieldsValue({ nickname: r.nickname }); setModalOpen(true); }}>编辑</Button>
           </Permission>
@@ -89,27 +96,29 @@ export default function UserManage() {
   ];
 
   return (
-    <PageContainer
-      title="用户管理"
-      subtitle="管理系统成员及其登录身份"
-      extra={
-        <Permission permKey="system:user:create">
-          <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增用户功能暂未开放')}>新增用户</Button>
-        </Permission>
-      }
-    >
+    <PageContainer title="用户管理" subtitle="管理系统成员及其登录身份">
       <SearchForm
         fields={[
-          { field: 'keyword', label: '关键字', placeholder: '用户名 / 昵称 / userId' },
+          { field: 'keyword', label: '关键字', placeholder: '用户名 / 昵称 / 用户编号' },
           { field: 'status', label: '状态', control: <DictSelect dictTypeCode={DICT_MEMBER_STATUS} onChange={setStatusFilter} value={statusFilter} /> },
         ]}
         onSearch={(v) => { setKeyword(v.keyword ?? ''); setStatusFilter(v.status || undefined); }}
         onReset={() => { setKeyword(''); setStatusFilter(undefined); }}
       />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Space>
+          <Permission permKey="system:user:create">
+            <Button type="primary" icon={<IconPlus />} onClick={() => Message.info('新增用户功能暂未开放')}>新增用户</Button>
+          </Permission>
+        </Space>
+        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      </div>
+
       <Table
         rowKey="userId" columns={columns} data={filtered}
         pagination={{ pageSize: 8, sizeCanChange: true, showTotal: true }}
-        scroll={{ x: 1200 }} border={{ wrapper: true, cell: true }}
+        scroll={{ x: 1145 }} border={{ wrapper: true }}
       />
 
       <Modal
@@ -139,15 +148,15 @@ export default function UserManage() {
       <Drawer title="成员详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={480}>
         {detail && (
           <Descriptions column={1} data={[
-            { label: 'userId', value: detail.userId },
-            { label: 'username', value: detail.username },
-            { label: 'nickname', value: detail.nickname },
-            { label: 'identityId', value: detail.identityId },
+            { label: '用户编号', value: detail.userId },
+            { label: '用户名', value: detail.username },
+            { label: '昵称', value: detail.nickname },
+            { label: '登录凭证', value: detail.identityId },
             { label: '身份状态', value: identityOf(detail.identityId)?.identityStatus ?? '—' },
-            { label: 'orgId', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
-            { label: 'userType', value: detail.userType },
-            { label: 'status', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },
-            { label: 'lockedUntil', value: detail.lockedUntil ?? '—' },
+            { label: '所属组织', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
+            { label: '用户类型', value: detail.userType },
+            { label: '状态', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },
+            { label: '锁定时间', value: detail.lockedUntil ?? '—' },
           ]} />
         )}
       </Drawer>

@@ -1,4 +1,4 @@
-/** 通用搜索表单：Grid + Form.Item(field) + 查询/重置 */
+/** 通用搜索表单：垂直标签 + 多列字段 + 右侧按钮列（参考 Arco Pro 查询列表页） */
 import type { ReactNode } from 'react';
 import { Form, Grid, Button, Input, Space } from '@arco-design/web-react';
 import { IconSearch, IconRefresh } from '@arco-design/web-react/icon';
@@ -25,25 +25,23 @@ export function SearchForm({ fields, onSearch, onReset }: SearchFormProps) {
   return (
     <Form
       form={form}
-      layout="inline"
-      style={{ marginBottom: 16 }}
+      layout="vertical"
+      style={{ marginBottom: 20 }}
       onSubmit={(v) => onSearch(v as Record<string, string>)}
     >
-      <Row gutter={16} style={{ width: '100%' }}>
+      <Row gutter={16} align="end">
         {fields.map((f) => (
-          <Col key={f.field} span={6} style={{ marginBottom: 12 }}>
+          <Col key={f.field} span={8} xs={24} md={8}>
             <Form.Item field={f.field} label={f.label} style={{ marginBottom: 0 }}>
               {f.control ?? <Input placeholder={f.placeholder ?? `请输入${f.label}`} allowClear />}
             </Form.Item>
           </Col>
         ))}
-        <Col span={6} style={{ marginBottom: 12 }}>
-          <Form.Item label="" style={{ marginBottom: 0 }}>
-            <Space>
-              <Button type="primary" htmlType="submit" icon={<IconSearch />}>查询</Button>
-              <Button icon={<IconRefresh />} onClick={() => { form.resetFields(); onReset(); }}>重置</Button>
-            </Space>
-          </Form.Item>
+        <Col span={8} xs={24} md={8}>
+          <Space size={8} style={{ paddingBottom: 0 }}>
+            <Button type="primary" htmlType="submit" icon={<IconSearch />}>查询</Button>
+            <Button icon={<IconRefresh />} onClick={() => { form.resetFields(); onReset(); }}>重置</Button>
+          </Space>
         </Col>
       </Row>
     </Form>
