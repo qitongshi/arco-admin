@@ -25,7 +25,7 @@ code {
 .tab-bar-wrap {
   background: #fff;
   border-bottom: 1px solid var(--color-border-2);
-  padding: 0 20px;
+  padding: 6px 20px;
   flex: none;
 }
 .tab-bar-wrap .arco-tabs {
@@ -33,8 +33,12 @@ code {
   background: transparent;
 }
 .tab-bar-wrap .arco-tabs-header {
-  height: 40px;
+  height: 30px;
   border-bottom: none;
+}
+.tab-bar-wrap .arco-tabs-header-title {
+  height: 30px;
+  padding: 0 14px;
 }
 .tab-bar-wrap .arco-tabs-content {
   display: none;

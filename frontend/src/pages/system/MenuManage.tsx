@@ -1,8 +1,9 @@
 /** 菜单管理：A20 单父树（允许多个顶级节点）、A5 permKey 仅展示绑定 */
 import { useEffect, useMemo, useState } from 'react';
-import { Tree, Card, Space, Tag, Button, Descriptions, Grid, Message } from '@arco-design/web-react';
+import { Tree, Card, Space, Tag, Button, Grid, Message } from '@arco-design/web-react';
 import { IconPlus } from '@arco-design/web-react/icon';
 import { PageContainer } from '@/components/PageContainer';
+import { DetailForm } from '@/components/DetailForm';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
 import type { Menu, Permission as Perm } from '@/types/ontology';
@@ -66,13 +67,13 @@ export default function MenuManage() {
         <Col span={10}>
           <Card title="节点详情" bordered={false}>
             {selected ? (
-              <Descriptions column={1} data={[
+              <DetailForm labelWidth={76} data={[
                 { label: '菜单编号', value: selected.menuId },
                 { label: '菜单名称', value: selected.menuName },
                 { label: '上级菜单', value: selected.parentId ?? '顶级' },
-                { label: '路由路径', value: selected.routePath },
-                { label: '组件路径', value: selected.componentPath },
-                { label: '权限标识', value: selected.permKey ?? '空（全员可见）' },
+                { label: '路由路径', value: selected.routePath, full: true },
+                { label: '组件路径', value: selected.componentPath, full: true },
+                { label: '权限标识', value: selected.permKey ?? '空（全员可见）', full: true },
                 { label: '是否显示', value: selected.visible ? '是' : '否' },
                 { label: '排序', value: String(selected.sortOrder) },
                 { label: '状态', value: selected.status === 'ENABLED' ? '启用' : '停用' },

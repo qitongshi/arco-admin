@@ -1,9 +1,10 @@
 /** 操作日志：A8 append-only 只读、A17 审计独占读、A23 costMs=-1 哨兵过滤 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Tag, Button, Message, Drawer, Descriptions, Alert, Space } from '@arco-design/web-react';
+import { Table, Tag, Button, Message, Drawer, Alert, Space } from '@arco-design/web-react';
 import { IconDownload, IconEye, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { DetailForm } from '@/components/DetailForm';
 import { SearchForm } from '@/components/SearchForm';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
@@ -91,18 +92,18 @@ export default function AuditLog() {
         pagination={{ pageSize: 8, showTotal: true }} scroll={{ x: 1265 }} border={{ wrapper: true }} />
 
       <Drawer title="日志明细（脱敏后）" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={520}>
-        {detail && <Descriptions column={1} data={[
+        {detail && <DetailForm data={[
           { label: '日志编号', value: detail.logId },
           { label: '发生时间', value: detail.occurredAt },
           { label: '身份标识', value: detail.identityId },
           { label: '用户 / 账号', value: `${detail.userId} / ${detail.username}` },
           { label: '模块 / 操作', value: `${detail.module} / ${detail.operation}` },
-          { label: '请求地址', value: detail.requestUri },
+          { label: '请求地址', value: detail.requestUri, full: true },
           { label: '请求方法', value: detail.httpMethod },
-          { label: '请求参数（脱敏）', value: detail.requestParams },
           { label: '结果', value: detail.resultStatus },
-          { label: '错误信息', value: detail.errorMsg || '—' },
           { label: '耗时', value: detail.costMs === -1 ? '未采集' : `${detail.costMs} ms` },
+          { label: '请求参数（脱敏）', value: detail.requestParams, full: true },
+          { label: '错误信息', value: detail.errorMsg || '—', full: true },
         ]} />}
       </Drawer>
     </PageContainer>

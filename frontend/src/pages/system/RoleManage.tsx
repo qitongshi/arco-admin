@@ -1,9 +1,10 @@
 /** 角色管理：三员角色 builtIn=true 不参与常规角色列表（风险第 4 条） */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Tabs, Space, Tag, Button, Drawer, Descriptions, Checkbox, Message, Modal } from '@arco-design/web-react';
+import { Table, Tabs, Space, Tag, Button, Drawer, Checkbox, Message, Modal } from '@arco-design/web-react';
 import { IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { DetailForm } from '@/components/DetailForm';
 import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
@@ -104,14 +105,14 @@ export default function RoleManage() {
 
       <Drawer title="角色详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={460}>
         {detail && (
-          <Descriptions column={1} data={[
+          <DetailForm data={[
             { label: '角色编号', value: detail.roleId },
             { label: '角色名称', value: detail.roleName },
             { label: '角色标识', value: detail.roleKey },
             { label: '履职身份', value: detail.adminDutyType ?? '—' },
             { label: '数据范围', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
             { label: '状态', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
-            { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否' },
+            { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否', full: true },
           ]} />
         )}
       </Drawer>

@@ -1,11 +1,12 @@
 /** 用户管理：管理系统成员及其登录身份 */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Table, Button, Space, Modal, Form, Input, Message, Popconfirm, Drawer, Descriptions, Tag,
+  Table, Button, Space, Modal, Form, Input, Message, Popconfirm, Drawer, Tag,
 } from '@arco-design/web-react';
 import { IconPlus, IconStop, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { DetailForm } from '@/components/DetailForm';
 import { SearchForm } from '@/components/SearchForm';
 import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
@@ -147,7 +148,7 @@ export default function UserManage() {
 
       <Drawer title="成员详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={480}>
         {detail && (
-          <Descriptions column={1} data={[
+          <DetailForm data={[
             { label: '用户编号', value: detail.userId },
             { label: '用户名', value: detail.username },
             { label: '昵称', value: detail.nickname },
