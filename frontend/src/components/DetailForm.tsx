@@ -1,8 +1,9 @@
 /**
- * 只读详情表单：把字段渲染成带浅底边框的只读输入样式，读起来像一张表单。
- * 值可以是字符串或任意 ReactNode（如状态 Tag、代码标识）。
+ * 只读详情：用 Arco Descriptions 渲染成带边框的描述列表（Pro 基础详情页样式）。
+ * 支持单组 data 与多组 sections；值可以是字符串或任意 ReactNode（状态 Tag、代码标识等）。
  */
 import type { ReactNode } from 'react';
+import { Descriptions } from '@arco-design/web-react';
 
 export interface DetailField {
   label: string;
@@ -11,60 +12,84 @@ export interface DetailField {
   full?: boolean;
 }
 
+export interface DetailSection {
+  title?: string;
+  fields: DetailField[];
+  column?: number;
+}
+
+export interface DetailHeader {
+  title: ReactNode;
+  description?: ReactNode;
+  extra?: ReactNode;
+}
+
 interface DetailFormProps {
-  data: DetailField[];
-  /** 每行几列，默认 1 */
-  columns?: 1 | 2;
-  /** label 宽度，默认 92 */
+  /** 单组字段（兼容旧调用） */
+  data?: DetailField[];
+  /** 多组字段，带分组标题 */
+  sections?: DetailSection[];
+  /** 顶部信息头：主标题 + 描述 + 附加内容（如状态标签） */
+  header?: DetailHeader;
+  /** 单组时的列数，默认 1 */
+  columns?: number;
+  /** label 列宽，默认 96 */
   labelWidth?: number;
 }
 
-export function DetailForm({ data, columns = 1, labelWidth = 92 }: DetailFormProps) {
+const labelStyle = (width: number): React.CSSProperties => ({
+  width,
+  minWidth: width,
+  textAlign: 'right',
+  color: 'var(--color-text-3)',
+  verticalAlign: 'top',
+});
+
+const valueStyle: React.CSSProperties = {
+  color: 'var(--color-text-1)',
+  wordBreak: 'break-word',
+  verticalAlign: 'top',
+};
+
+export function DetailForm({
+  data, sections, header, columns = 1, labelWidth = 96,
+}: DetailFormProps) {
+  const groups: DetailSection[] = sections ?? [{ fields: data ?? [] }];
+
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-      columnGap: 16,
-      rowGap: 14,
-    }}>
-      {data.map((f) => (
-        <div
-          key={f.label}
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gridColumn: f.full ? '1 / -1' : undefined,
-          }}
-        >
-          <label style={{
-            width: labelWidth,
-            flex: '0 0 auto',
-            paddingTop: 7,
-            paddingRight: 12,
-            textAlign: 'right',
-            color: 'var(--color-text-3)',
-            fontSize: 13,
-            lineHeight: '18px',
-          }}>
-            {f.label}
-          </label>
-          <div style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: 32,
-            padding: '5px 12px',
-            background: 'var(--color-fill-2)',
-            border: '1px solid var(--color-border-2)',
-            borderRadius: 4,
-            color: 'var(--color-text-1)',
-            fontSize: 13,
-            lineHeight: '20px',
-            wordBreak: 'break-word',
-          }}>
-            {f.value ?? '—'}
+    <div className="detail-form">
+      {header && (
+        <div className="detail-header">
+          <div className="detail-header-main">
+            <div className="detail-header-title">{header.title}</div>
+            {header.description && <div className="detail-header-desc">{header.description}</div>}
           </div>
+          {header.extra && <div className="detail-header-extra">{header.extra}</div>}
         </div>
-      ))}
+      )}
+
+      {groups.map((sec, i) => {
+        const col = sec.column ?? columns;
+        const descData = sec.fields.map((f, j) => ({
+          key: j,
+          label: f.label,
+          value: f.value ?? '—',
+          span: f.full ? col : 1,
+        }));
+        return (
+          <div className="detail-section" key={i}>
+            {sec.title && <div className="detail-section-title">{sec.title}</div>}
+            <Descriptions
+              border
+              size="small"
+              column={col}
+              data={descData}
+              labelStyle={labelStyle(labelWidth)}
+              valueStyle={valueStyle}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

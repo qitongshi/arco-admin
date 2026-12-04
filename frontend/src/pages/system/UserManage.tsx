@@ -12,8 +12,10 @@ import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi, mutateApi, isNoop, explainError, type ApiError } from '@/api/client';
-import { DICT_MEMBER_STATUS } from '@/types/ontology';
+import { DICT_MEMBER_STATUS, DICT_IDENTITY_STATUS } from '@/types/ontology';
 import type { User, UserIdentity, Organization } from '@/types/ontology';
+
+const userTypeLabel = (t: string) => (t === 'NORMAL' ? '普通用户' : t);
 
 export default function UserManage() {
   const [data, setData] = useState<User[]>([]);
@@ -63,7 +65,7 @@ export default function UserManage() {
     },
     { title: '所属组织', dataIndex: 'orgId', width: 150, render: (v: string) => orgNameOf(v) },
     { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={v} /> },
-    { title: '用户类型', dataIndex: 'userType', width: 110, render: (v: string) => <Tag size="small">{v === 'NORMAL' ? '普通用户' : v}</Tag> },
+    { title: '用户类型', dataIndex: 'userType', width: 110, render: (v: string) => <Tag size="small">{userTypeLabel(v)}</Tag> },
     {
       title: '操作', width: 190, fixed: 'right',
       render: (_: unknown, r: User) => (
@@ -148,17 +150,34 @@ export default function UserManage() {
 
       <Drawer title="成员详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={480}>
         {detail && (
-          <DetailForm data={[
-            { label: '用户编号', value: detail.userId },
-            { label: '用户名', value: detail.username },
-            { label: '昵称', value: detail.nickname },
-            { label: '登录凭证', value: detail.identityId },
-            { label: '身份状态', value: identityOf(detail.identityId)?.identityStatus ?? '—' },
-            { label: '所属组织', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
-            { label: '用户类型', value: detail.userType },
-            { label: '状态', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },
-            { label: '锁定时间', value: detail.lockedUntil ?? '—' },
-          ]} />
+          <DetailForm
+            header={{
+              title: detail.nickname,
+              description: `${detail.userId} · ${detail.username}`,
+              extra: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} />,
+            }}
+            sections={[
+              {
+                title: '基本信息',
+                fields: [
+                  { label: '用户编号', value: detail.userId },
+                  { label: '用户名', value: detail.username },
+                  { label: '昵称', value: detail.nickname },
+                  { label: '用户类型', value: userTypeLabel(detail.userType) },
+                  { label: '状态', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },
+                ],
+              },
+              {
+                title: '身份与归属',
+                fields: [
+                  { label: '登录凭证', value: detail.identityId },
+                  { label: '身份状态', value: <StatusTag dictTypeCode={DICT_IDENTITY_STATUS} value={identityOf(detail.identityId)?.identityStatus ?? ''} /> },
+                  { label: '所属组织', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
+                  { label: '锁定时间', value: detail.lockedUntil ?? '—' },
+                ],
+              },
+            ]}
+          />
         )}
       </Drawer>
     </PageContainer>

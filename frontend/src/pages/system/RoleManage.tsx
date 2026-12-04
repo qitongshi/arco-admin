@@ -105,15 +105,32 @@ export default function RoleManage() {
 
       <Drawer title="角色详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={460}>
         {detail && (
-          <DetailForm data={[
-            { label: '角色编号', value: detail.roleId },
-            { label: '角色名称', value: detail.roleName },
-            { label: '角色标识', value: detail.roleKey },
-            { label: '履职身份', value: detail.adminDutyType ?? '—' },
-            { label: '数据范围', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
-            { label: '状态', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
-            { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否', full: true },
-          ]} />
+          <DetailForm
+            header={{
+              title: detail.roleName,
+              description: `${detail.roleId} · ${detail.roleKey}`,
+              extra: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} />,
+            }}
+            sections={[
+              {
+                title: '基本信息',
+                fields: [
+                  { label: '角色编号', value: detail.roleId },
+                  { label: '角色名称', value: detail.roleName },
+                  { label: '角色标识', value: detail.roleKey },
+                  { label: '状态', value: <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={detail.status} /> },
+                ],
+              },
+              {
+                title: '权限配置',
+                fields: [
+                  { label: '履职身份', value: detail.adminDutyType ?? '—' },
+                  { label: '数据范围', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
+                  { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否', full: true },
+                ],
+              },
+            ]}
+          />
         )}
       </Drawer>
 
