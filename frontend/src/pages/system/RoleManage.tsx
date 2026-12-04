@@ -75,7 +75,7 @@ export default function RoleManage() {
   const currentList = tab === 'normal' ? normalRoles : dutyRoles;
 
   return (
-    <PageContainer title="角色管理">
+    <PageContainer>
       <SearchForm
         fields={[
           { field: 'keyword', label: '角色名称', placeholder: '角色名称 / 角色标识' },

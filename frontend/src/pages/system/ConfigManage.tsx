@@ -89,7 +89,7 @@ export default function ConfigManage() {
   ];
 
   return (
-    <PageContainer title="系统配置">
+    <PageContainer>
       <SearchForm
         fields={[
           { field: 'keyword', label: '关键字', placeholder: '配置键 / 说明' },

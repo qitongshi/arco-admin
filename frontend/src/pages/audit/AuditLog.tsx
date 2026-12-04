@@ -32,7 +32,7 @@ export default function AuditLog() {
 
   if (!canReadAudit()) {
     return (
-      <PageContainer title="操作日志">
+      <PageContainer>
         <Alert type="error" content="操作日志的完整明细仅审计管理员可查看。请在右上角切换身份为「审计管理员」。" />
       </PageContainer>
     );
@@ -66,7 +66,7 @@ export default function AuditLog() {
   ];
 
   return (
-    <PageContainer title="操作日志">
+    <PageContainer>
       <SearchForm
         fields={[
           { field: 'keyword', label: '关键字', placeholder: '操作人 / 操作 / 请求地址' },

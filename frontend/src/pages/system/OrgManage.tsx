@@ -79,7 +79,7 @@ export default function OrgManage() {
   ];
 
   return (
-    <PageContainer title="组织管理">
+    <PageContainer>
       <SearchForm
         fields={[
           { field: 'keyword', label: '组织名称', placeholder: '组织名称 / 组织编号' },

@@ -40,7 +40,7 @@ export default function MenuManage() {
   }, [menus]);
 
   return (
-    <PageContainer title="菜单管理">
+    <PageContainer>
       <Row gutter={16}>
         <Col span={14}>
           <Card

@@ -68,7 +68,7 @@ export default function FileManage() {
   ];
 
   return (
-    <PageContainer title="文件管理">
+    <PageContainer>
       {rejected && <Alert type="error" closable content={rejected} onClose={() => setRejected(null)} style={{ marginBottom: 16 }} />}
       <SearchForm
         fields={[

@@ -1,11 +1,12 @@
 /**
- * 后台布局：侧栏菜单 + 顶栏 + 面包屑 + 内容区。
+ * 后台布局：侧栏菜单 + 顶栏 + 多标签页 + 内容区。
  * 菜单按当前身份可见权限过滤；顶栏可切换履职身份，切换后权限即时生效。
+ * 标签页由路由派生：访问过的页面留一个标签，工作台常驻。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
 import {
-  Layout, Menu, Breadcrumb, Dropdown, Avatar, Button, Space, Tag, Message,
+  Layout, Menu, Breadcrumb, Dropdown, Avatar, Button, Space, Tag, Tabs, Message,
 } from '@arco-design/web-react';
 import {
   IconDashboard, IconSettings, IconUser, IconUserGroup, IconMenu,
@@ -14,6 +15,7 @@ import {
 } from '@arco-design/web-react/icon';
 import { routes, filterVisibleRoutes, flattenLeaves, type RouteConfig } from '@/routes/routes';
 import { useSessionStore } from '@/store/sessionStore';
+import { useTabStore } from '@/store/tabStore';
 import type { AdminDuty } from '@/types/ontology';
 
 const Sider = Layout.Sider;
@@ -31,6 +33,9 @@ const ICONS: Record<string, React.ReactNode> = {
 const DUTY_LABEL: Record<AdminDuty, string> = {
   SYS_ADMIN: '系统管理员', SEC_ADMIN: '安全管理员', AUDIT_ADMIN: '审计管理员',
 };
+
+/** 全部叶子路由的 path → 配置映射（标签名与面包屑共用） */
+const ROUTE_BY_PATH = new Map(flattenLeaves(routes).map((r) => [r.path, r]));
 
 function renderMenu(config: RouteConfig[]) {
   return config.map((r) => {
@@ -57,9 +62,22 @@ export default function PageLayout() {
   const session = useSessionStore((s) => s.session);
   const can = useSessionStore((s) => s.can);
   const switchDuty = useSessionStore((s) => s.switchDuty);
+  const tabs = useTabStore((s) => s.tabs);
+  const openTab = useTabStore((s) => s.openTab);
+  const closeTab = useTabStore((s) => s.closeTab);
+  const removeWhere = useTabStore((s) => s.removeWhere);
 
   const visible = useMemo(() => filterVisibleRoutes(routes, can), [session, can]);
   const leaves = useMemo(() => flattenLeaves(visible), [visible]);
+
+  // 路由变化时登记标签（覆盖菜单点击、快捷入口、浏览器前进后退、直接输入地址）
+  // 无权限页面显示 403，但不留下标签
+  useEffect(() => {
+    const leaf = ROUTE_BY_PATH.get(location.pathname);
+    if (!leaf) return;
+    if (leaf.permKey && !can(leaf.permKey)) return;
+    openTab({ path: leaf.path, name: leaf.name, closable: leaf.path !== '/dashboard' });
+  }, [location.pathname, openTab, can]);
 
   // 面包屑：按 path 前缀找出所属目录 + 当前页
   const crumbs = useMemo(() => {
@@ -72,7 +90,13 @@ export default function PageLayout() {
   const handleDuty = async (duty: AdminDuty) => {
     await switchDuty(duty);
     Message.success(`已切换为${DUTY_LABEL[duty]}，可见功能已更新`);
-    // 切换后若当前页不在新身份可见范围内，跳到该身份的首个可访问页
+    // 切换后清理当前身份无权访问的标签（用最新会话判定，避免闭包取旧值）
+    const canNow = useSessionStore.getState().can;
+    removeWhere((t) => {
+      const leaf = ROUTE_BY_PATH.get(t.path);
+      return !!leaf?.permKey && !canNow(leaf.permKey);
+    });
+    // 若当前页不在新身份可见范围内，跳到该身份的首个可访问页
     const nextPerms = duty === 'AUDIT_ADMIN'
       ? ['audit:log:list']
       : duty === 'SEC_ADMIN'
@@ -84,6 +108,11 @@ export default function PageLayout() {
     } else {
       navigate('/dashboard');
     }
+  };
+
+  const handleDeleteTab = (key: string) => {
+    const next = closeTab(key);
+    if (key === location.pathname && next) navigate(next);
   };
 
   return (
@@ -154,7 +183,29 @@ export default function PageLayout() {
           </Dropdown>
         </Header>
 
-        <Content style={{ padding: 20, background: 'var(--color-fill-1)', overflow: 'auto' }}>
+        <div className="tab-bar-wrap">
+          <Tabs
+            className="tab-bar"
+            type="card-gutter"
+            size="small"
+            editable
+            showAddButton={false}
+            activeTab={location.pathname}
+            onChange={(key) => navigate(key)}
+            onDeleteTab={handleDeleteTab}
+          >
+            {tabs.map((t) => (
+              <Tabs.TabPane key={t.path} title={t.name} closable={t.closable}>
+                <div />
+              </Tabs.TabPane>
+            ))}
+          </Tabs>
+        </div>
+
+        <Content style={{
+          padding: 20, background: 'var(--color-fill-1)',
+          overflow: 'auto', flex: 1, minHeight: 0,
+        }}>
           <Outlet />
         </Content>
       </Layout>

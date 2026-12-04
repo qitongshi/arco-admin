@@ -96,7 +96,7 @@ export default function UserManage() {
   ];
 
   return (
-    <PageContainer title="用户管理">
+    <PageContainer>
       <SearchForm
         fields={[
           { field: 'keyword', label: '关键字', placeholder: '用户名 / 昵称 / 用户编号' },

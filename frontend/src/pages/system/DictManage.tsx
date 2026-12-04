@@ -88,7 +88,7 @@ export default function DictManage() {
   ];
 
   return (
-    <PageContainer title="字典管理">
+    <PageContainer>
       <Row gutter={16}>
         <Col span={10}>
           <Card title="字典类型" bordered={false}>
