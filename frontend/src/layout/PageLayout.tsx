@@ -203,7 +203,7 @@ export default function PageLayout() {
         </div>
 
         <Content style={{
-          padding: 20, background: 'var(--color-fill-1)',
+          padding: '0 20px 20px', background: 'var(--color-fill-1)',
           overflow: 'auto', flex: 1, minHeight: 0,
         }}>
           <Outlet />
