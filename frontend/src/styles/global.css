@@ -24,8 +24,7 @@ code {
 /* 多标签页导航：只保留标签头，页面内容由下方路由出口承载 */
 .tab-bar-wrap {
   background: #fff;
-  border-bottom: 1px solid var(--color-border-2);
-  padding: 6px 20px;
+  padding: 6px 20px 0;
   flex: none;
 }
 .tab-bar-wrap .arco-tabs {
