@@ -1,9 +1,8 @@
 /**
- * 只读详情：用 Arco Descriptions 渲染成带边框的描述列表（Pro 基础详情页样式）。
- * 支持单组 data 与多组 sections；值可以是字符串或任意 ReactNode（状态 Tag、代码标识等）。
+ * 只读详情：vertical 表单样式（与新增/编辑弹窗视觉一致）——label 在上，值在浅灰只读框中。
+ * 支持单组 data 与多组 sections；值可为字符串或任意 ReactNode（状态标签等）。
  */
 import type { ReactNode } from 'react';
-import { Descriptions } from '@arco-design/web-react';
 
 export interface DetailField {
   label: string;
@@ -31,28 +30,14 @@ interface DetailFormProps {
   sections?: DetailSection[];
   /** 顶部信息头：主标题 + 描述 + 附加内容（如状态标签） */
   header?: DetailHeader;
-  /** 单组时的列数，默认 1 */
+  /** 列数，默认 1（与新增表单单列一致）；抽屉内可传 2 */
   columns?: number;
-  /** label 列宽，默认 96 */
+  /** 兼容旧调用，vertical 样式下忽略 */
   labelWidth?: number;
 }
 
-const labelStyle = (width: number): React.CSSProperties => ({
-  width,
-  minWidth: width,
-  textAlign: 'right',
-  color: 'var(--color-text-3)',
-  verticalAlign: 'top',
-});
-
-const valueStyle: React.CSSProperties = {
-  color: 'var(--color-text-1)',
-  wordBreak: 'break-word',
-  verticalAlign: 'top',
-};
-
 export function DetailForm({
-  data, sections, header, columns = 1, labelWidth = 96,
+  data, sections, header, columns = 1,
 }: DetailFormProps) {
   const groups: DetailSection[] = sections ?? [{ fields: data ?? [] }];
 
@@ -70,23 +55,20 @@ export function DetailForm({
 
       {groups.map((sec, i) => {
         const col = sec.column ?? columns;
-        const descData = sec.fields.map((f, j) => ({
-          key: j,
-          label: f.label,
-          value: f.value ?? '—',
-          span: f.full ? col : 1,
-        }));
         return (
           <div className="detail-section" key={i}>
             {sec.title && <div className="detail-section-title">{sec.title}</div>}
-            <Descriptions
-              border
-              size="small"
-              column={col}
-              data={descData}
-              labelStyle={labelStyle(labelWidth)}
-              valueStyle={valueStyle}
-            />
+            <div
+              className="detail-grid"
+              style={{ gridTemplateColumns: `repeat(${col}, minmax(0, 1fr))` }}
+            >
+              {sec.fields.map((f, j) => (
+                <div className={`detail-field${f.full ? ' detail-field-full' : ''}`} key={j}>
+                  <div className="detail-field-label">{f.label}</div>
+                  <div className="detail-field-value">{f.value ?? '—'}</div>
+                </div>
+              ))}
+            </div>
           </div>
         );
       })}

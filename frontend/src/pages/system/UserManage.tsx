@@ -250,7 +250,7 @@ export default function UserManage() {
           <Form.Item field="orgId" label="所属组织" rules={[{ required: true, message: '请选择组织' }]}>
             <Select placeholder="选择组织" showSearch options={orgOptions} />
           </Form.Item>
-          <Form.Item field="email" label="邮箱" extra="邮箱 / 手机至少填一项，且全局唯一">
+          <Form.Item field="email" label="邮箱" extra="选填，填写后不可与他人重复">
             <Input placeholder="选填" />
           </Form.Item>
           <Form.Item field="mobile" label="手机号">
@@ -272,7 +272,7 @@ export default function UserManage() {
           <Form.Item field="orgId" label="所属组织" rules={[{ required: true }]}>
             <Select placeholder="选择组织" showSearch options={orgOptions} />
           </Form.Item>
-          <Form.Item field="email" label="邮箱" extra="邮箱 / 手机至少填一项，且全局唯一">
+          <Form.Item field="email" label="邮箱" extra="选填，填写后不可与他人重复">
             <Input placeholder="选填" />
           </Form.Item>
           <Form.Item field="mobile" label="手机号">
@@ -280,7 +280,7 @@ export default function UserManage() {
           </Form.Item>
         </Form>
         <div style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
-          仅在内容变化时保存（A22 幂等），所有操作都会记录在操作日志中。
+          仅在内容变化时保存，所有操作都会记录在操作日志中。
         </div>
       </Modal>
 
@@ -293,7 +293,7 @@ export default function UserManage() {
           </Form.Item>
         </Form>
         <div style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
-          锁定期间无法登录，到期后自动解锁（A11）。
+          锁定期间无法登录，到期后自动解锁。
         </div>
       </Modal>
 

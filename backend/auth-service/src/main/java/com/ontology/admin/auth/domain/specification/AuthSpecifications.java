@@ -15,14 +15,17 @@ public final class AuthSpecifications {
 
     private AuthSpecifications() {}
 
-    /** A13：email/mobile 至少其一必填，且全局唯一 */
+    /**
+     * A13：email/mobile 全局唯一（本体 OWL: uniqueGlobal, max 1）。
+     * 联系方式可选：两者皆空时无唯一性冲突，规约通过（A2 认证仅依赖用户名+凭证，不依赖联系方式）。
+     * 属实现勘误：移除旧版"至少填一项"的硬编码，回归本体语义。
+     */
     public static final class IdentityContactUniqueSpec implements Specification<ContactCandidate> {
         private final Ports.IdentityUniquenessPort port;
         public IdentityContactUniqueSpec(Ports.IdentityUniquenessPort port) {
             this.port = Objects.requireNonNull(port);
         }
         @Override public boolean isSatisfiedBy(ContactCandidate c) {
-            if (c.email() == null && c.mobile() == null) return false;
             if (c.email() != null && port.existsByEmail(c.email())) return false;
             return c.mobile() == null || !port.existsByMobile(c.mobile());
         }
