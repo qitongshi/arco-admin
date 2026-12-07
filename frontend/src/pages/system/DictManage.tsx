@@ -119,7 +119,7 @@ export default function DictManage() {
             {frozen && <AlertFrozen />}
             <Table
               rowKey="dictItemId" columns={itemColumns} data={filteredItems}
-              pagination={{ pageSize: 8 }} border={{ wrapper: true }}
+              pagination={{ pageSize: 10 }} border={{ wrapper: true }}
             />
           </Card>
         </Col>

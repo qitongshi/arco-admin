@@ -105,7 +105,7 @@ export default function ConfigManage() {
       </div>
 
       <Table rowKey="configId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8 }} scroll={{ x: 1010 }} border={{ wrapper: true }} />
+        pagination={{ pageSize: 10 }} scroll={{ x: 1010 }} border={{ wrapper: true }} />
 
       <Modal title={`修改配置 · ${editing?.config.configKey ?? ''}`} visible={!!editing} onCancel={() => setEditing(null)} onOk={save}>
         {editing && (

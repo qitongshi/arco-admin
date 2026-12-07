@@ -89,7 +89,7 @@ export default function FileManage() {
 
       <Table
         rowKey="fileId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8 }} scroll={{ x: 1090 }} border={{ wrapper: true }}
+        pagination={{ pageSize: 10 }} scroll={{ x: 1090 }} border={{ wrapper: true }}
       />
     </PageContainer>
   );

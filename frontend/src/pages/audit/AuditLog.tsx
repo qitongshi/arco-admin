@@ -93,7 +93,7 @@ export default function AuditLog() {
       </div>
 
       <Table rowKey="logId" columns={columns} data={filtered}
-        pagination={{ pageSize: 8, showTotal: true }} scroll={{ x: 1265 }} border={{ wrapper: true }} />
+        pagination={{ pageSize: 10, showTotal: true }} scroll={{ x: 1265 }} border={{ wrapper: true }} />
 
       <Drawer title="日志明细（脱敏后）" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={520}>
         {detail && <DetailForm

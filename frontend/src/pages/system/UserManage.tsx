@@ -22,7 +22,7 @@ const userTypeLabel = (t: string) => (t === 'NORMAL' ? '普通用户' : t);
 
 export default function UserManage() {
   const [data, setData] = useState<User[]>([]);
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState(10);
   const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [detail, setDetail] = useState<User | null>(null);
@@ -234,7 +234,7 @@ export default function UserManage() {
       <Table
         rowKey="userId" columns={columns} data={data}
         pagination={{
-          pageSize, sizeCanChange: true, showTotal: true, sizeOptions: [8, 10, 20, 50],
+          pageSize, sizeCanChange: true, showTotal: true, sizeOptions: [5, 10, 20, 50],
           onChange: (_page, size) => setPageSize(size),
         }}
         scroll={{ x: 1500 }} border={{ wrapper: true }}
