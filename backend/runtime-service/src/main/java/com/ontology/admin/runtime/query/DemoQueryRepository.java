@@ -92,7 +92,21 @@ public class DemoQueryRepository {
         return list("operationLogs", OntologyDtos.OperationLog.class);
     }
 
-    public List<OntologyDtos.User> users() { return list("users", OntologyDtos.User.class); }
+    /** 用户查询：keyword 匹配用户名/昵称/编号，status 精确匹配；均为空时返回全部 */
+    public List<OntologyDtos.User> users(String keyword, String status) {
+        List<OntologyDtos.User> all = list("users", OntologyDtos.User.class);
+        final String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        final String st = (status == null || status.isBlank()) ? null : status;
+        if (kw == null && st == null) return all;
+        return all.stream().filter(u -> {
+            if (st != null && !st.equals(u.status())) return false;
+            if (kw == null) return true;
+            return contains(u.username(), kw) || contains(u.nickname(), kw) || contains(u.userId(), kw);
+        }).toList();
+    }
+    private static boolean contains(String value, String kw) {
+        return value != null && value.contains(kw);
+    }
     public List<OntologyDtos.UserIdentity> identities() { return list("identities", OntologyDtos.UserIdentity.class); }
     public List<OntologyDtos.Organization> organizations() { return list("organizations", OntologyDtos.Organization.class); }
     public List<OntologyDtos.Role> roles() { return list("roles", OntologyDtos.Role.class); }

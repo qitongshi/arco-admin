@@ -78,7 +78,11 @@ public class QueryController {
 
     // --- 各上下文只读投影 ---
     @GetMapping("/users")
-    public List<OntologyDtos.User> users() { return query.users(); }
+    public List<OntologyDtos.User> users(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
+        return query.users(keyword, status);
+    }
 
     @GetMapping("/identities")
     public List<OntologyDtos.UserIdentity> identities() { return query.identities(); }

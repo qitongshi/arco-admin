@@ -1,11 +1,11 @@
 /** 用户管理：管理系统成员及其登录身份（V3.1 补全新增/锁定/解锁/编辑资料/重置密码） */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import {
-  Table, Button, Space, Modal, Form, Input, Message, Drawer, Tag, Select, DatePicker,
+  Table, Button, Space, Modal, Form, Input, Message, Tag, Select, DatePicker,
 } from '@arco-design/web-react';
 import {
-  IconPlus, IconStop, IconRefresh, IconLock, IconUnlock, IconSafe, IconEdit,
+  IconPlus, IconStop, IconRefresh, IconLock, IconUnlock, IconSafe, IconEdit, IconEye,
 } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
@@ -25,8 +25,6 @@ export default function UserManage() {
   const [data, setData] = useState<User[]>([]);
   const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const [orgs, setOrgs] = useState<Organization[]>([]);
-  const [keyword, setKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [detail, setDetail] = useState<User | null>(null);
 
   // 弹窗状态
@@ -40,21 +38,23 @@ export default function UserManage() {
   const [lockForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
 
-  const reload = () => {
-    void Promise.all([queryApi.users(), queryApi.identities(), queryApi.organizations()])
-      .then(([u, i, o]) => { setData(u); setIdentities(i); setOrgs(o); });
+  // 查询条件走后端接口；用 ref 记住当前条件，写操作后刷新仍停留在当前筛选视图
+  const queryRef = useRef<{ keyword?: string; status?: string }>({});
+  const reload = (keyword?: string, status?: string) => {
+    if (keyword !== undefined || status !== undefined) {
+      queryRef.current = { keyword, status };
+    }
+    const { keyword: kw, status: st } = queryRef.current;
+    void Promise.all([
+      queryApi.users(kw, st), queryApi.identities(), queryApi.organizations(),
+    ]).then(([u, i, o]) => { setData(u); setIdentities(i); setOrgs(o); });
   };
-  useEffect(reload, []);
+  useEffect(() => reload(), []);
 
   const showError = (e: unknown) => {
     const err = e as ApiError;
     Message.error(err.message || explainError(err.status));
   };
-
-  const filtered = useMemo(() => data.filter((u) =>
-    (!keyword || u.username.includes(keyword) || u.nickname.includes(keyword) || u.userId.includes(keyword))
-    && (!statusFilter || u.status === statusFilter),
-  ), [data, keyword, statusFilter]);
 
   const identityOf = (id: string) => identities.find((x) => x.identityId === id);
   const orgNameOf = (id: string) => orgs.find((o) => o.orgId === id)?.orgName ?? id;
@@ -155,7 +155,7 @@ export default function UserManage() {
       title: '操作', width: 152, fixed: 'right',
       render: (_: unknown, r: User) => (
         <RowActions actions={[
-          { key: 'detail', label: '详情', onClick: () => setDetail(r) },
+          { key: 'detail', label: '详情', icon: <IconEye />, onClick: () => setDetail(r) },
           {
             key: 'edit', label: '编辑', icon: <IconEdit />, permKey: 'system:user:update',
             onClick: () => {
@@ -219,23 +219,20 @@ export default function UserManage() {
       <SearchForm
         fields={[
           { field: 'keyword', label: '关键字', placeholder: '用户名 / 昵称 / 用户编号' },
-          { field: 'status', label: '状态', control: <DictSelect dictTypeCode={DICT_MEMBER_STATUS} onChange={setStatusFilter} value={statusFilter} /> },
+          { field: 'status', label: '状态', control: <DictSelect dictTypeCode={DICT_MEMBER_STATUS} allowClear /> },
         ]}
-        onSearch={(v) => { setKeyword(v.keyword ?? ''); setStatusFilter(v.status || undefined); }}
-        onReset={() => { setKeyword(''); setStatusFilter(undefined); }}
+        onSearch={(v) => reload(v.keyword?.trim() || undefined, v.status || undefined)}
+        onReset={() => { queryRef.current = {}; reload('', ''); }}
       />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Space>
-          <Permission permKey="system:user:create">
-            <Button type="primary" icon={<IconPlus />} onClick={() => { createForm.resetFields(); setCreateOpen(true); }}>新增用户</Button>
-          </Permission>
-        </Space>
-        <Button icon={<IconRefresh />} onClick={reload}>刷新</Button>
+      <div style={{ marginBottom: 16 }}>
+        <Permission permKey="system:user:create">
+          <Button type="primary" icon={<IconPlus />} onClick={() => { createForm.resetFields(); setCreateOpen(true); }}>新增用户</Button>
+        </Permission>
       </div>
 
       <Table
-        rowKey="userId" columns={columns} data={filtered}
+        rowKey="userId" columns={columns} data={data}
         pagination={{ pageSize: 8, sizeCanChange: true, showTotal: true }}
         scroll={{ x: 1500 }} border={{ wrapper: true }}
       />
@@ -321,8 +318,9 @@ export default function UserManage() {
         </div>
       </Modal>
 
-      {/* 详情 */}
-      <Drawer title="成员详情" visible={!!detail} onCancel={() => setDetail(null)} footer={null} width={480}>
+      {/* 详情：与新增一致的 Modal，只读展示 */}
+      <Modal title="成员详情" visible={!!detail} onCancel={() => setDetail(null)}
+        footer={<Button onClick={() => setDetail(null)}>关闭</Button>} style={{ width: 600 }}>
         {detail && (
           <DetailForm
             header={{
@@ -355,7 +353,7 @@ export default function UserManage() {
             ]}
           />
         )}
-      </Drawer>
+      </Modal>
     </PageContainer>
   );
 }

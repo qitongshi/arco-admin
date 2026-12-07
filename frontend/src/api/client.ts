@@ -111,7 +111,14 @@ export const sessionApi = {
 // ---------------------------------------------------------------------------
 
 export const queryApi = {
-  users(): Promise<User[]> { return request<User[]>('/users'); },
+  /** 用户查询：可选 keyword（用户名/昵称/编号）与 status 精确过滤 */
+  users(keyword?: string, status?: string): Promise<User[]> {
+    const q = new URLSearchParams();
+    if (keyword) q.set('keyword', keyword);
+    if (status) q.set('status', status);
+    const qs = q.toString();
+    return request<User[]>(`/users${qs ? `?${qs}` : ''}`);
+  },
   identities(): Promise<UserIdentity[]> { return request<UserIdentity[]>('/identities'); },
   organizations(): Promise<Organization[]> { return request<Organization[]>('/organizations'); },
   roles(): Promise<Role[]> { return request<Role[]>('/roles'); },
