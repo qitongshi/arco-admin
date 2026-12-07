@@ -6,6 +6,7 @@ import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { DetailForm } from '@/components/DetailForm';
 import { SearchForm } from '@/components/SearchForm';
+import { RowActions } from '@/components/RowActions';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
 import { useSessionStore } from '@/store/sessionStore';
@@ -58,10 +59,13 @@ export default function AuditLog() {
       render: (v: number) => v === -1 ? <Tag size="small" color="gray">未采集</Tag> : `${v} ms`,
     },
     {
-      title: '操作', width: 100, fixed: 'right',
+      title: '操作', width: 92, fixed: 'right',
       render: (_: unknown, r: OperationLog) => (
-        // A8：纯只读，无编辑、无删除
-        <Button size="mini" type="text" icon={<IconEye />} onClick={() => setDetail(r)}>明细</Button>
+        // 纯只读，无编辑、无删除
+        <RowActions actions={[{
+          key: 'detail', label: '明细', icon: <IconEye />,
+          onClick: () => setDetail(r),
+        }]} />
       ),
     },
   ];

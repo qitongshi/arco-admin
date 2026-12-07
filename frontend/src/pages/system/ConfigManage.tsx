@@ -5,7 +5,7 @@ import { IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { SearchForm } from '@/components/SearchForm';
-import { Permission } from '@/components/Permission';
+import { RowActions } from '@/components/RowActions';
 import { queryApi, mutateApi, isNoop, explainError, type ApiError } from '@/api/client';
 import type { SystemConfig, ValueType } from '@/types/ontology';
 
@@ -79,11 +79,12 @@ export default function ConfigManage() {
     },
     { title: '说明', dataIndex: 'description', width: 200 },
     {
-      title: '操作', width: 100, fixed: 'right',
+      title: '操作', width: 92, fixed: 'right',
       render: (_: unknown, r: SystemConfig) => (
-        <Permission permKey="system:config:update">
-          <Button size="mini" type="text" onClick={() => setEditing({ config: r, value: r.configValue })}>修改</Button>
-        </Permission>
+        <RowActions actions={[{
+          key: 'edit', label: '修改', permKey: 'system:config:update',
+          onClick: () => setEditing({ config: r, value: r.configValue }),
+        }]} />
       ),
     },
   ];

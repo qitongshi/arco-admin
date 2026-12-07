@@ -1,10 +1,11 @@
 /** 文件管理：A23 款 1（fileSize > 0，0 字节非法）、A12 逻辑删除 + 异步物理清理 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Tag, Button, Message, Popconfirm, Upload, Alert } from '@arco-design/web-react';
+import { Table, Tag, Button, Message, Upload, Alert } from '@arco-design/web-react';
 import { IconDelete, IconUpload, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { SearchForm } from '@/components/SearchForm';
+import { RowActions } from '@/components/RowActions';
 import { Permission } from '@/components/Permission';
 import { queryApi, mutateApi, explainError, type ApiError } from '@/api/client';
 import type { FileResource } from '@/types/ontology';
@@ -44,25 +45,24 @@ export default function FileManage() {
     { title: '存储路径', dataIndex: 'storageKey', width: 210, render: (v: string) => <code title={v} style={{ fontSize: 12, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</code> },
     { title: '上传人', dataIndex: 'uploadedBy', width: 100 },
     {
-      title: '操作', width: 110, fixed: 'right',
+      title: '操作', width: 92, fixed: 'right',
       render: (_: unknown, r: FileResource) => (
-        <Permission permKey="system:file:delete">
-          <Popconfirm
-            title="确认删除文件？"
-            content="删除后文件将不再显示，存储空间会由系统在后台清理。"
-            onOk={() => {
-              void mutateApi.deleteFile(r.fileId).then(() => {
-                Message.success('已删除');
-                reload();
-              }).catch((e: unknown) => {
-                const err = e as ApiError;
-                Message.error(err.message || explainError(err.status));
-              });
-            }}
-          >
-            <Button size="mini" type="text" status="danger" icon={<IconDelete />}>删除</Button>
-          </Popconfirm>
-        </Permission>
+        <RowActions actions={[{
+          key: 'delete', label: '删除', icon: <IconDelete />, permKey: 'system:file:delete', danger: true,
+          confirm: {
+            title: '确认删除文件？',
+            content: '删除后文件将不再显示，存储空间会由系统在后台清理。',
+          },
+          onClick: () => {
+            void mutateApi.deleteFile(r.fileId).then(() => {
+              Message.success('已删除');
+              reload();
+            }).catch((e: unknown) => {
+              const err = e as ApiError;
+              Message.error(err.message || explainError(err.status));
+            });
+          },
+        }]} />
       ),
     },
   ];

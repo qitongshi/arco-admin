@@ -5,6 +5,7 @@ import { IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { DetailForm } from '@/components/DetailForm';
+import { RowActions } from '@/components/RowActions';
 import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
@@ -52,18 +53,20 @@ export default function RoleManage() {
       render: (v: boolean) => v ? <Tag color="red">是 · 不可删除</Tag> : <Tag>否</Tag>,
     },
     {
-      title: '操作', width: 170, fixed: 'right',
+      title: '操作', width: 152, fixed: 'right',
       render: (_: unknown, r: Role) => (
-        <Space>
-          <Button size="mini" type="text" onClick={() => setDetail(r)}>详情</Button>
-          <Permission permKey="system:role:grant">
-            <Button size="mini" type="text" onClick={() => { setGrantRole(r); setChecked([]); }}>授权</Button>
-          </Permission>
-          {/* A7：builtIn 角色不提供删除，只允许停用；此处连停用也隐藏，体现三员角色固化 */}
-          {!r.builtIn && (
-            <Button size="mini" type="text" status="danger" onClick={() => Message.info('内置角色不能删除，仅可停用')}>停用</Button>
-          )}
-        </Space>
+        <RowActions actions={[
+          { key: 'detail', label: '详情', onClick: () => setDetail(r) },
+          {
+            key: 'grant', label: '授权', permKey: 'system:role:grant',
+            onClick: () => { setGrantRole(r); setChecked([]); },
+          },
+          // 内置角色不提供删除，只允许停用；此处连停用也隐藏，体现三员角色固化
+          ...(!r.builtIn ? [{
+            key: 'disable', label: '停用', danger: true,
+            onClick: () => Message.info('内置角色不能删除，仅可停用'),
+          }] : []),
+        ]} />
       ),
     },
   ];

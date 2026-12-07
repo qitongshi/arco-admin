@@ -1,9 +1,10 @@
 /** 字典管理：A9 唯一下拉来源、A18 系统状态字典固化、A19 状态回流双向且幂等 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Space, Tag, Button, Grid, Card, Message, Popconfirm, Modal, Form, Input, InputNumber } from '@arco-design/web-react';
+import { Table, Space, Tag, Button, Grid, Card, Message, Modal, Form, Input, InputNumber } from '@arco-design/web-react';
 import { IconPlus } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { RowActions } from '@/components/RowActions';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { dictionaryApi } from '@/api/client';
@@ -58,31 +59,34 @@ export default function DictManage() {
     { title: '排序', dataIndex: 'sortOrder', width: 100 },
     { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusTag dictTypeCode="sys_org_status" value={v} /> },
     {
-      title: '操作', width: 200,
+      title: '操作', width: 152,
       render: (_: unknown, r: DictionaryItem) => frozen ? (
         <Tag size="small">系统内置，不可修改</Tag>
       ) : (
-        <Space>
-          <Permission permKey="system:dict:update">
-            <Button size="mini" type="text" onClick={() => Message.info('取值不可修改，仅可编辑显示名称与排序')}>编辑</Button>
-            <Popconfirm
-              title={r.status === 'ENABLED' ? '停用该字典项？' : '启用该字典项？'}
-              content={r.status === 'ENABLED'
+        <RowActions actions={[
+          {
+            key: 'edit', label: '编辑', permKey: 'system:dict:update',
+            onClick: () => Message.info('取值不可修改，仅可编辑显示名称与排序'),
+          },
+          {
+            key: 'toggle',
+            label: r.status === 'ENABLED' ? '停用' : '启用',
+            permKey: 'system:dict:update',
+            danger: r.status === 'ENABLED',
+            confirm: {
+              title: r.status === 'ENABLED' ? '停用该字典项？' : '启用该字典项？',
+              content: r.status === 'ENABLED'
                 ? '已被业务使用的选项不能停用'
-                : '启用后该选项将重新可见'}
-              onOk={() => {
-                const next = r.status === 'ENABLED' ? 'DISABLED' : 'ENABLED';
-                setItems((prev) => prev.map((x) => x.dictItemId === r.dictItemId ? { ...x, status: next } : x));
-                invalidate(selectedCode); // 建模第 10 组：DictionaryChanged → 前端字典缓存失效
-                Message.success('已更新');
-              }}
-            >
-              <Button size="mini" type="text" status={r.status === 'ENABLED' ? 'danger' : 'success'}>
-                {r.status === 'ENABLED' ? '停用' : '启用'}
-              </Button>
-            </Popconfirm>
-          </Permission>
-        </Space>
+                : '启用后该选项将重新可见',
+            },
+            onClick: () => {
+              const next = r.status === 'ENABLED' ? 'DISABLED' : 'ENABLED';
+              setItems((prev) => prev.map((x) => x.dictItemId === r.dictItemId ? { ...x, status: next } : x));
+              invalidate(selectedCode); // 字典变更后前端缓存失效
+              Message.success('已更新');
+            },
+          },
+        ]} />
       ),
     },
   ];

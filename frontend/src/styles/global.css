@@ -93,6 +93,10 @@ code {
   line-height: 20px;
   color: var(--color-text-3);
 }
+/* 操作列「更多」下拉里的危险操作 */
+.row-action-danger {
+  color: var(--color-danger-6);
+}
 .detail-form .detail-field-value {
   min-height: 34px;
   padding: 6px 12px;

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import {
-  Table, Button, Space, Modal, Form, Input, Message, Popconfirm, Drawer, Tag, Select, DatePicker,
+  Table, Button, Space, Modal, Form, Input, Message, Drawer, Tag, Select, DatePicker,
 } from '@arco-design/web-react';
 import {
   IconPlus, IconStop, IconRefresh, IconLock, IconUnlock, IconSafe, IconEdit,
@@ -10,6 +10,7 @@ import {
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
 import { DetailForm } from '@/components/DetailForm';
+import { RowActions } from '@/components/RowActions';
 import { SearchForm } from '@/components/SearchForm';
 import { DictSelect } from '@/components/DictSelect';
 import { StatusTag } from '@/components/StatusTag';
@@ -151,58 +152,60 @@ export default function UserManage() {
     },
     { title: '用户类型', dataIndex: 'userType', width: 110, render: (v: string) => <Tag size="small">{userTypeLabel(v)}</Tag> },
     {
-      title: '操作', width: 300, fixed: 'right',
+      title: '操作', width: 152, fixed: 'right',
       render: (_: unknown, r: User) => (
-        <Space size={2} wrap={false}>
-          <Button size="mini" type="text" onClick={() => setDetail(r)}>详情</Button>
-          <Permission permKey="system:user:update">
-            <Button size="mini" type="text" icon={<IconEdit />} onClick={() => {
+        <RowActions actions={[
+          { key: 'detail', label: '详情', onClick: () => setDetail(r) },
+          {
+            key: 'edit', label: '编辑', icon: <IconEdit />, permKey: 'system:user:update',
+            onClick: () => {
               setEditTarget(r);
               const id = identityOf(r.identityId);
               editForm.setFieldsValue({
                 nickname: r.nickname, orgId: r.orgId,
                 email: id?.email ?? '', mobile: id?.mobile ?? '',
               });
-            }}>编辑</Button>
-          </Permission>
-          <Permission permKey="system:user:update">
-            {r.status === 'LOCKED' ? (
-              <Popconfirm title="确认解除锁定？" onOk={() => {
+            },
+          },
+          r.status === 'LOCKED'
+            ? {
+              key: 'lock', label: '解锁', icon: <IconUnlock />, permKey: 'system:user:update',
+              confirm: { title: '确认解除锁定？' },
+              onClick: () => {
                 void mutateApi.unlockUser(r.userId).then((u) => {
                   Message.success(`已解锁：${u.nickname}`); reload();
                 }).catch(showError);
-              }}>
-                <Button size="mini" type="text" icon={<IconUnlock />}>解锁</Button>
-              </Popconfirm>
-            ) : (
-              <Button size="mini" type="text" icon={<IconLock />} disabled={r.status === 'DISABLED'}
-                onClick={() => { setLockTarget(r); lockForm.resetFields(); }}>锁定</Button>
-            )}
-          </Permission>
-          <Permission permKey="system:user:update">
-            <Button size="mini" type="text" icon={<IconSafe />}
-              onClick={() => { setPwdTarget(r); pwdForm.resetFields(); }}>重置密码</Button>
-          </Permission>
-          <Permission permKey="system:user:disable">
-            {r.status === 'DISABLED' ? (
-              <Popconfirm title="确认启用该成员？" onOk={() => {
+              },
+            }
+            : {
+              key: 'lock', label: '锁定', icon: <IconLock />, permKey: 'system:user:update',
+              disabled: r.status === 'DISABLED',
+              onClick: () => { setLockTarget(r); lockForm.resetFields(); },
+            },
+          {
+            key: 'pwd', label: '重置密码', icon: <IconSafe />, permKey: 'system:user:update',
+            onClick: () => { setPwdTarget(r); pwdForm.resetFields(); },
+          },
+          r.status === 'DISABLED'
+            ? {
+              key: 'toggle', label: '启用', icon: <IconRefresh />, permKey: 'system:user:disable',
+              confirm: { title: '确认启用该成员？' },
+              onClick: () => {
                 void mutateApi.enableUser(r.userId).then((u) => {
                   Message.success(`已启用：${u.nickname}`); reload();
                 }).catch(showError);
-              }}>
-                <Button size="mini" type="text" icon={<IconRefresh />}>启用</Button>
-              </Popconfirm>
-            ) : (
-              <Popconfirm title="确认停用该成员？" onOk={() => {
+              },
+            }
+            : {
+              key: 'toggle', label: '停用', icon: <IconStop />, permKey: 'system:user:disable', danger: true,
+              confirm: { title: '确认停用该成员？' },
+              onClick: () => {
                 void mutateApi.disableUser(r.userId).then((u) => {
                   Message.success(`已停用：${u.nickname}`); reload();
                 }).catch(showError);
-              }}>
-                <Button size="mini" type="text" status="danger" icon={<IconStop />}>停用</Button>
-              </Popconfirm>
-            )}
-          </Permission>
-        </Space>
+              },
+            },
+        ]} />
       ),
     },
   ];

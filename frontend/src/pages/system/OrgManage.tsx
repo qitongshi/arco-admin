@@ -1,9 +1,10 @@
 /** 组织管理：A7 停用的单向终态 + A20 有效停用灰显（R1）/ 物化路径 */
 import { useEffect, useMemo, useState } from 'react';
-import { Table, Space, Tag, Button, Message, Popconfirm, Alert } from '@arco-design/web-react';
+import { Table, Space, Tag, Button, Message, Alert } from '@arco-design/web-react';
 import { IconStop, IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
+import { RowActions } from '@/components/RowActions';
 import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
@@ -47,33 +48,32 @@ export default function OrgManage() {
       ),
     },
     {
-      title: '操作', width: 220, fixed: 'right',
+      title: '操作', width: 152, fixed: 'right',
       render: (_: unknown, r: Organization) => (
-        <Space>
-          <Button
-            size="mini" type="text" icon={<IconPlus />}
-            disabled={r.effectiveStatus === 'DISABLED'}
-            onClick={() => Message.info('已停用的组织不能新增下级')}
-          >新增下级</Button>
-          <Permission permKey="system:org:disable">
-            <Popconfirm
-              title="确认停用该组织？"
-              content="组织停用后不可重新启用；存在下级组织或成员时不能删除。"
-              onOk={() => {
-                void mutateApi.disableOrganization(r.orgId).then(() => {
-                  Message.success('已停用');
-                  reload();
-                }).catch((e: unknown) => {
-                  const err = e as ApiError;
-                  Message.error(err.message || explainError(err.status));
-                });
-              }}
-            >
-              <Button size="mini" type="text" status="danger" icon={<IconStop />}
-                disabled={r.status === 'DISABLED'}>停用</Button>
-            </Popconfirm>
-          </Permission>
-        </Space>
+        <RowActions actions={[
+          {
+            key: 'add-child', label: '新增下级', icon: <IconPlus />,
+            disabled: r.effectiveStatus === 'DISABLED',
+            onClick: () => Message.info('已停用的组织不能新增下级'),
+          },
+          {
+            key: 'disable', label: '停用', icon: <IconStop />, permKey: 'system:org:disable', danger: true,
+            disabled: r.status === 'DISABLED',
+            confirm: {
+              title: '确认停用该组织？',
+              content: '组织停用后不可重新启用；存在下级组织或成员时不能删除。',
+            },
+            onClick: () => {
+              void mutateApi.disableOrganization(r.orgId).then(() => {
+                Message.success('已停用');
+                reload();
+              }).catch((e: unknown) => {
+                const err = e as ApiError;
+                Message.error(err.message || explainError(err.status));
+              });
+            },
+          },
+        ]} />
       ),
     },
   ];
