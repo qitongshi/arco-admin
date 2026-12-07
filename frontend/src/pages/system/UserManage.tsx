@@ -9,7 +9,6 @@ import {
 } from '@arco-design/web-react/icon';
 import type { TableProps } from '@arco-design/web-react';
 import { PageContainer } from '@/components/PageContainer';
-import { DetailForm } from '@/components/DetailForm';
 import { RowActions } from '@/components/RowActions';
 import { SearchForm } from '@/components/SearchForm';
 import { DictSelect } from '@/components/DictSelect';
@@ -23,6 +22,7 @@ const userTypeLabel = (t: string) => (t === 'NORMAL' ? '普通用户' : t);
 
 export default function UserManage() {
   const [data, setData] = useState<User[]>([]);
+  const [pageSize, setPageSize] = useState(8);
   const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [detail, setDetail] = useState<User | null>(null);
@@ -233,7 +233,10 @@ export default function UserManage() {
 
       <Table
         rowKey="userId" columns={columns} data={data}
-        pagination={{ pageSize: 8, sizeCanChange: true, showTotal: true }}
+        pagination={{
+          pageSize, sizeCanChange: true, showTotal: true, sizeOptions: [8, 10, 20, 50],
+          onChange: (_page, size) => setPageSize(size),
+        }}
         scroll={{ x: 1500 }} border={{ wrapper: true }}
       />
 
@@ -318,40 +321,25 @@ export default function UserManage() {
         </div>
       </Modal>
 
-      {/* 详情：与新增一致的 Modal，只读展示 */}
+      {/* 详情：与新增表单完全一致的 Form 布局，只读展示 */}
       <Modal title="成员详情" visible={!!detail} onCancel={() => setDetail(null)}
-        footer={<Button onClick={() => setDetail(null)}>关闭</Button>} style={{ width: 600 }}>
+        footer={<Button onClick={() => setDetail(null)}>关闭</Button>} style={{ width: 520 }}>
         {detail && (
-          <DetailForm
-            header={{
-              title: detail.nickname,
-              description: `${detail.userId} · ${detail.username}`,
-              extra: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} />,
-            }}
-            sections={[
-              {
-                title: '基本信息',
-                fields: [
-                  { label: '用户编号', value: detail.userId },
-                  { label: '用户名', value: detail.username },
-                  { label: '昵称', value: detail.nickname },
-                  { label: '用户类型', value: userTypeLabel(detail.userType) },
-                  { label: '状态', value: <StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /> },
-                ],
-              },
-              {
-                title: '身份与归属',
-                fields: [
-                  { label: '登录凭证', value: detail.identityId },
-                  { label: '邮箱', value: identityOf(detail.identityId)?.email || '—' },
-                  { label: '手机号', value: identityOf(detail.identityId)?.mobile || '—' },
-                  { label: '身份状态', value: <StatusTag dictTypeCode={DICT_IDENTITY_STATUS} value={identityOf(detail.identityId)?.identityStatus ?? ''} /> },
-                  { label: '所属组织', value: `${detail.orgId}（${orgNameOf(detail.orgId)}）` },
-                  { label: '锁定到期', value: detail.lockedUntil ? dayjs(detail.lockedUntil).format('YYYY-MM-DD HH:mm') : '—' },
-                ],
-              },
-            ]}
-          />
+          <Form layout="vertical">
+            <Form.Item label="用户编号"><Input value={detail.userId} readOnly /></Form.Item>
+            <Form.Item label="用户名"><Input value={detail.username} readOnly /></Form.Item>
+            <Form.Item label="昵称"><Input value={detail.nickname} readOnly /></Form.Item>
+            <Form.Item label="用户类型"><Input value={userTypeLabel(detail.userType)} readOnly /></Form.Item>
+            <Form.Item label="状态"><StatusTag dictTypeCode={DICT_MEMBER_STATUS} value={detail.status} /></Form.Item>
+            <Form.Item label="登录凭证"><Input value={detail.identityId} readOnly /></Form.Item>
+            <Form.Item label="邮箱"><Input value={identityOf(detail.identityId)?.email || '—'} readOnly /></Form.Item>
+            <Form.Item label="手机号"><Input value={identityOf(detail.identityId)?.mobile || '—'} readOnly /></Form.Item>
+            <Form.Item label="身份状态"><StatusTag dictTypeCode={DICT_IDENTITY_STATUS} value={identityOf(detail.identityId)?.identityStatus ?? ''} /></Form.Item>
+            <Form.Item label="所属组织"><Input value={orgNameOf(detail.orgId)} readOnly /></Form.Item>
+            <Form.Item label="锁定到期">
+              <Input value={detail.lockedUntil ? dayjs(detail.lockedUntil).format('YYYY-MM-DD HH:mm') : '—'} readOnly />
+            </Form.Item>
+          </Form>
         )}
       </Modal>
     </PageContainer>
