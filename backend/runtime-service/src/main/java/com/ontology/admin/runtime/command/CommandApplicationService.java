@@ -11,10 +11,14 @@
 package com.ontology.admin.runtime.command;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.ontology.admin.auth.domain.model.identity.UserIdentity;
 import com.ontology.admin.auth.domain.model.member.MemberStatus;
 import com.ontology.admin.auth.domain.model.member.User;
 import com.ontology.admin.auth.domain.model.shared.IdentityId;
 import com.ontology.admin.auth.domain.model.shared.UserId;
+import com.ontology.admin.auth.domain.service.CredentialVerifier;
+import com.ontology.admin.auth.domain.specification.AuthSpecifications;
+import com.ontology.admin.auth.infrastructure.crypto.InMemoryPasswordHasher;
 import com.ontology.admin.common.domain.AggregateRoot;
 import com.ontology.admin.common.domain.CallContext;
 import com.ontology.admin.common.domain.DomainEvent;
@@ -104,6 +108,171 @@ public class CommandApplicationService {
                 MemberStatus.valueOf(row.path("status").asText()),
                 row.hasNonNull("lockedUntil") ? Instant.parse(row.path("lockedUntil").asText()) : null,
                 0L);
+    }
+
+    // ==================== 用户：V3.1 管理性写能力补全 ====================
+
+    /**
+     * 新增用户：先注册自然人身份（A13 email/mobile 查重），再创建成员（A13 username 查重）。
+     * 两步都在领域聚合内校验；任一步违反规则即整体抛 DomainRuleViolation，不留半成品。
+     */
+    public ObjectNode createUser(String username, String nickname, String orgId,
+                                 String email, String mobile, String rawPassword) {
+        // A13 查重端口（demo：查内存投影）
+        com.ontology.admin.auth.domain.service.Ports.UsernameUniquenessPort usernamePort =
+                u -> repo.find("users", "username", u) != null;
+        com.ontology.admin.auth.domain.service.Ports.IdentityUniquenessPort identityPort = new com.ontology.admin.auth.domain.service.Ports.IdentityUniquenessPort() {
+            @Override public boolean existsByEmail(com.ontology.admin.auth.domain.model.identity.Email e) {
+                return email != null && !email.isBlank()
+                        && repo.find("identities", "email", e.value()) != null;
+            }
+            @Override public boolean existsByMobile(com.ontology.admin.auth.domain.model.identity.Mobile m) {
+                return mobile != null && !mobile.isBlank()
+                        && repo.find("identities", "mobile", m.value()) != null;
+            }
+        };
+        AuthSpecifications.UsernameUniqueSpec usernameSpec =
+                new AuthSpecifications.UsernameUniqueSpec(usernamePort);
+        AuthSpecifications.IdentityContactUniqueSpec contactSpec =
+                new AuthSpecifications.IdentityContactUniqueSpec(identityPort);
+        CredentialVerifier verifier = new CredentialVerifier(new InMemoryPasswordHasher());
+
+        String identityId = "id-" + UUID.randomUUID().toString().substring(0, 8);
+        String userId = "u-" + UUID.randomUUID().toString().substring(0, 8);
+
+        com.ontology.admin.auth.domain.model.identity.Email emailVo =
+                (email == null || email.isBlank()) ? null
+                        : new com.ontology.admin.auth.domain.model.identity.Email(email);
+        com.ontology.admin.auth.domain.model.identity.Mobile mobileVo =
+                (mobile == null || mobile.isBlank()) ? null
+                        : new com.ontology.admin.auth.domain.model.identity.Mobile(mobile);
+        UserIdentity identity = UserIdentity.register(
+                new IdentityId(identityId), emailVo, mobileVo, rawPassword, verifier, contactSpec);
+        User user = User.createUser(
+                new UserId(userId), new IdentityId(identityId), username, nickname,
+                new com.ontology.admin.auth.domain.model.shared.OrgId(orgId), usernameSpec);
+
+        ObjectNode identityRow = repo.mapper().createObjectNode();
+        identityRow.put("identityId", identityId);
+        if (emailVo != null) identityRow.put("email", email);
+        if (mobileVo != null) identityRow.put("mobile", mobile);
+        identityRow.put("passwordHash", identity.passwordHashForPersistence());
+        identityRow.put("identityStatus", identity.identityStatus().name());
+        identityRow.put("realNameVerified", identity.realNameVerified());
+        repo.array("identities").add(identityRow);
+
+        ObjectNode userRow = repo.mapper().createObjectNode();
+        userRow.put("userId", userId);
+        userRow.put("identityId", identityId);
+        userRow.put("orgId", orgId);
+        userRow.put("username", username);
+        userRow.put("nickname", nickname);
+        userRow.put("userType", "NORMAL");
+        userRow.put("status", user.status().name());
+        repo.array("users").add(userRow);
+
+        trace(user, "User", "新增用户", "POST /api/v1/users", "REQUESTED", username, userRow);
+        pullEvents(user);
+        pullEvents(identity);
+        return userRow;
+    }
+
+    /** 编辑资料：昵称 + 所属组织 + 邮箱 + 手机；A13 查重 + A22 同值幂等 */
+    public ObjectNode editUserProfile(String userId, String nickname, String orgId,
+                                      String email, String mobile) {
+        ObjectNode row = require(repo.find("users", "userId", userId), "用户", userId);
+        User user = restoreUser(row);
+        String beforeNickname = user.nickname();
+        String beforeOrg = user.orgId().value();
+        user.changeNickname(nickname);
+        user.changeOrg(new com.ontology.admin.auth.domain.model.shared.OrgId(orgId));
+
+        ObjectNode identityRow = require(
+                repo.find("identities", "identityId", row.path("identityId").asText()), "身份", row.path("identityId").asText());
+        // A13 查重须排除自身：编辑时若 email/mobile 未变，自身的记录不算冲突
+        final String selfIdentityId = identityRow.path("identityId").asText();
+        com.ontology.admin.auth.domain.service.Ports.IdentityUniquenessPort identityPort = new com.ontology.admin.auth.domain.service.Ports.IdentityUniquenessPort() {
+            @Override public boolean existsByEmail(com.ontology.admin.auth.domain.model.identity.Email e) {
+                ObjectNode hit = repo.find("identities", "email", e.value());
+                return hit != null && !selfIdentityId.equals(hit.path("identityId").asText());
+            }
+            @Override public boolean existsByMobile(com.ontology.admin.auth.domain.model.identity.Mobile m) {
+                ObjectNode hit = repo.find("identities", "mobile", m.value());
+                return hit != null && !selfIdentityId.equals(hit.path("identityId").asText());
+            }
+        };
+        UserIdentity identity = UserIdentity.restore(
+                new IdentityId(identityRow.path("identityId").asText()),
+                identityRow.hasNonNull("email") ? new com.ontology.admin.auth.domain.model.identity.Email(identityRow.path("email").asText()) : null,
+                identityRow.hasNonNull("mobile") ? new com.ontology.admin.auth.domain.model.identity.Mobile(identityRow.path("mobile").asText()) : null,
+                new com.ontology.admin.auth.domain.model.identity.Credential(identityRow.path("passwordHash").asText()),
+                com.ontology.admin.auth.domain.model.identity.IdentityStatus.valueOf(identityRow.path("identityStatus").asText()),
+                identityRow.path("realNameVerified").asBoolean(), 0L);
+        identity.changeContact(
+                (email == null || email.isBlank()) ? null : new com.ontology.admin.auth.domain.model.identity.Email(email),
+                (mobile == null || mobile.isBlank()) ? null : new com.ontology.admin.auth.domain.model.identity.Mobile(mobile),
+                new AuthSpecifications.IdentityContactUniqueSpec(identityPort));
+
+        boolean changed = !beforeNickname.equals(nickname) || !beforeOrg.equals(orgId)
+                || !java.util.Objects.equals(identityRow.path("email").asText(null), (email == null || email.isBlank()) ? null : email)
+                || !java.util.Objects.equals(identityRow.path("mobile").asText(null), (mobile == null || mobile.isBlank()) ? null : mobile);
+        row.put("nickname", nickname);
+        row.put("orgId", orgId);
+        if (email == null || email.isBlank()) identityRow.remove("email"); else identityRow.put("email", email);
+        if (mobile == null || mobile.isBlank()) identityRow.remove("mobile"); else identityRow.put("mobile", mobile);
+        trace(changed ? user : null, "User", changed ? "编辑资料" : "编辑资料(幂等)",
+                "PUT /api/v1/users/" + userId + "/profile",
+                changed ? "REQUESTED" : "NOOP", beforeNickname + "/" + beforeOrg + " -> " + nickname + "/" + orgId, row);
+        pullEvents(user);
+        pullEvents(identity);
+        return row;
+    }
+
+    /** 锁定用户：A11 ACTIVE→LOCKED，设置到期时间 */
+    public ObjectNode lockUser(String userId, String until) {
+        ObjectNode row = require(repo.find("users", "userId", userId), "用户", userId);
+        User user = restoreUser(row);
+        Instant untilInstant = Instant.parse(until);
+        user.lock(untilInstant);
+        row.put("status", user.status().name());
+        row.put("lockedUntil", user.lockedUntil().toString());
+        trace(user, "User", "锁定用户", "POST /api/v1/users/" + userId + "/lock",
+                "REQUESTED", "until=" + until, row);
+        pullEvents(user);
+        return row;
+    }
+
+    /** 解锁用户：A11 LOCKED→ACTIVE */
+    public ObjectNode unlockUser(String userId) {
+        ObjectNode row = require(repo.find("users", "userId", userId), "用户", userId);
+        User user = restoreUser(row);
+        user.unlock();
+        row.put("status", user.status().name());
+        row.remove("lockedUntil");
+        trace(user, "User", "解锁用户", "POST /api/v1/users/" + userId + "/unlock",
+                "REQUESTED", "", row);
+        pullEvents(user);
+        return row;
+    }
+
+    /** 管理员重置口令：UserIdentity.resetPassword（不校验旧密码），hash 不回显 */
+    public ObjectNode resetUserPassword(String userId, String newPassword) {
+        ObjectNode row = require(repo.find("users", "userId", userId), "用户", userId);
+        ObjectNode identityRow = require(
+                repo.find("identities", "identityId", row.path("identityId").asText()), "身份", row.path("identityId").asText());
+        UserIdentity identity = UserIdentity.restore(
+                new IdentityId(identityRow.path("identityId").asText()),
+                identityRow.hasNonNull("email") ? new com.ontology.admin.auth.domain.model.identity.Email(identityRow.path("email").asText()) : null,
+                identityRow.hasNonNull("mobile") ? new com.ontology.admin.auth.domain.model.identity.Mobile(identityRow.path("mobile").asText()) : null,
+                new com.ontology.admin.auth.domain.model.identity.Credential(identityRow.path("passwordHash").asText()),
+                com.ontology.admin.auth.domain.model.identity.IdentityStatus.valueOf(identityRow.path("identityStatus").asText()),
+                identityRow.path("realNameVerified").asBoolean(), 0L);
+        identity.resetPassword(newPassword, new CredentialVerifier(new InMemoryPasswordHasher()));
+        identityRow.put("passwordHash", identity.passwordHashForPersistence());
+        trace(null, "User", "重置密码", "PUT /api/v1/users/" + userId + "/password",
+                "REQUESTED", "管理员重置口令（hash 不回显）", row);
+        pullEvents(identity);
+        return row;
     }
 
     // ==================== 系统配置：A22 幂等 + A10 类型匹配 ====================

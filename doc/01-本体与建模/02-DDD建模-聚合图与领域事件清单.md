@@ -266,6 +266,7 @@ classDiagram
     +credential: Credential
     +identityStatus: IdentityStatus
     +changePassword(old, new)
+    +resetPassword(new)  %% V3.1 管理性写操作：管理员重置，不校验旧密码
     +changeContact(email, mobile)
     +disable()
   }
@@ -280,6 +281,7 @@ classDiagram
     +status: MemberStatus
     +lockedUntil: DateTime
     +createUser(identityId, orgId)
+    +changeOrg(orgId)  %% V3.1 管理性写操作：调整所属组织，同值幂等
     +lock(until)
     +unlock()
     +disable()

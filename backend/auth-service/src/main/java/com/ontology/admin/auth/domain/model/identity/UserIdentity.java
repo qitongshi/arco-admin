@@ -90,6 +90,17 @@ public final class UserIdentity extends AggregateRoot<IdentityId> {
         registerEvent(new IdentityEvents.PasswordChanged(id().value(), Instant.now()));
     }
 
+    /**
+     * V3.1 管理性写操作：管理员重置口令，不校验旧密码。
+     *
+     * <p>与自助 changePassword(old,new) 并列：重置由管理员发起、无旧口令，故只经 verifier.hash 生成新哈希；
+     * 复用 PasswordChanged 事件（载荷不含 hash，A8）；口令非空由 A2 的 verifier.hash 内校验。</p>
+     */
+    public void resetPassword(String newRaw, CredentialVerifier verifier) {
+        this.credential = verifier.hash(newRaw);
+        registerEvent(new IdentityEvents.PasswordChanged(id().value(), Instant.now()));
+    }
+
     /** 换绑邮箱/手机号：A13 全局查重 */
     public void changeContact(Email newEmail, Mobile newMobile,
                               AuthSpecifications.IdentityContactUniqueSpec uniqueSpec) {

@@ -49,6 +49,39 @@ public class CommandController {
         return run(() -> commands.enableUser(userId));
     }
 
+    // --- 用户：V3.1 管理性写能力补全 ---
+    @PostMapping("/users")
+    public ResponseEntity<Object> createUser(@RequestBody Map<String, String> body) {
+        return run(() -> commands.createUser(
+                body.get("username"), body.get("nickname"), body.get("orgId"),
+                body.get("email"), body.get("mobile"), body.get("password")));
+    }
+
+    @PutMapping("/users/{userId}/profile")
+    public ResponseEntity<Object> editProfile(
+            @PathVariable("userId") String userId, @RequestBody Map<String, String> body) {
+        return run(() -> commands.editUserProfile(
+                userId, body.get("nickname"), body.get("orgId"),
+                body.get("email"), body.get("mobile")));
+    }
+
+    @PostMapping("/users/{userId}/lock")
+    public ResponseEntity<Object> lockUser(
+            @PathVariable("userId") String userId, @RequestBody Map<String, String> body) {
+        return run(() -> commands.lockUser(userId, body.get("until")));
+    }
+
+    @PostMapping("/users/{userId}/unlock")
+    public ResponseEntity<Object> unlockUser(@PathVariable("userId") String userId) {
+        return run(() -> commands.unlockUser(userId));
+    }
+
+    @PutMapping("/users/{userId}/password")
+    public ResponseEntity<Object> resetPassword(
+            @PathVariable("userId") String userId, @RequestBody Map<String, String> body) {
+        return run(() -> commands.resetUserPassword(userId, body.get("newPassword")));
+    }
+
     // --- 系统配置：A22 幂等 + A10 + A16 ---
     @PutMapping("/configs/{configId}")
     public ResponseEntity<Object> changeConfig(

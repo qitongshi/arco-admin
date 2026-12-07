@@ -144,6 +144,34 @@ export const mutateApi = {
   enableUser(userId: string): Promise<User> {
     return request<User>(`/users/${encodeURIComponent(userId)}/enable`, { method: 'POST' });
   },
+  /** V3.1 新增用户（A13 全局唯一校验在后端聚合内执行） */
+  createUser(payload: {
+    username: string; nickname: string; orgId: string;
+    email?: string; mobile?: string; password: string;
+  }): Promise<User> {
+    return request<User>('/users', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  /** V3.1 编辑资料：昵称 + 组织 + 邮箱 + 手机（A22 同值幂等） */
+  editUserProfile(userId: string, payload: {
+    nickname: string; orgId: string; email?: string; mobile?: string;
+  }): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/profile`,
+      { method: 'PUT', body: JSON.stringify(payload) });
+  },
+  /** V3.1 锁定用户（A11 ACTIVE→LOCKED，until 为 ISO 到期时间） */
+  lockUser(userId: string, until: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/lock`,
+      { method: 'POST', body: JSON.stringify({ until }) });
+  },
+  /** V3.1 解锁用户（A11 LOCKED→ACTIVE） */
+  unlockUser(userId: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/unlock`, { method: 'POST' });
+  },
+  /** V3.1 管理员重置密码（不校验旧密码；hash 不回显） */
+  resetUserPassword(userId: string, newPassword: string): Promise<User> {
+    return request<User>(`/users/${encodeURIComponent(userId)}/password`,
+      { method: 'PUT', body: JSON.stringify({ newPassword }) });
+  },
   changeConfigValue(configId: string, value: string): Promise<SystemConfig> {
     return request<SystemConfig>(`/configs/${encodeURIComponent(configId)}?value=${encodeURIComponent(value)}`,
       { method: 'PUT' });

@@ -104,6 +104,19 @@ public final class User extends AggregateRoot<UserId> {
         this.nickname = Objects.requireNonNull(newNickname);
     }
 
+    /**
+     * V3.1 管理性写操作：调整所属组织。
+     *
+     * <p>本体 User.orgId 为必填归属引用；A6 数据权限按 OrgPath 展开，故成员调岗需改本字段。
+     * A22 同值幂等——同组织不产生变更；不参与 A11 状态机，不发领域事件（与 changeNickname 同款属性维护）。
+     * 仅改成员自身归属，不触发 Organization 聚合的物化路径重算（A20 只约束组织树结构，不约束成员引用）。</p>
+     */
+    public void changeOrg(OrgId newOrgId) {
+        Objects.requireNonNull(newOrgId, "orgId 不能为空");
+        if (this.orgId.equals(newOrgId)) return;
+        this.orgId = newOrgId;
+    }
+
     /** A2 / A14：成员是否可登录（锁定过期视为可登录，由规约判定） */
     public boolean isActive(Instant now) {
         if (status == MemberStatus.ACTIVE) return true;
