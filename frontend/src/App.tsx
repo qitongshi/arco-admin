@@ -9,6 +9,7 @@ import zhCN from '@arco-design/web-react/es/locale/zh-CN';
 import PageLayout from '@/layout/PageLayout';
 import Login from '@/pages/Login';
 import { bootstrapSession, NotAuthenticatedError, useSessionStore } from '@/store/sessionStore';
+import { onAuthExpired } from '@/api/client';
 import { flattenLeaves, filterVisibleRoutes, routes } from '@/routes/routes';
 
 import Dashboard from '@/pages/Dashboard';
@@ -82,24 +83,48 @@ function AppRoutes() {
 function AppBootstrap() {
   const [ready, setReady] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+
+  useEffect(() => onAuthExpired(() => {
+    useSessionStore.setState({ session: null, loading: false, availableDuties: [] });
+    setSessionExpired(true);
+    setNeedLogin(true);
+    setBootError(null);
+    setReady(false);
+  }), []);
 
   useEffect(() => {
     void bootstrapSession()
       .then(() => setReady(true))
       .catch((e: unknown) => {
         if (e instanceof NotAuthenticatedError) {
+          setSessionExpired(e.expired);
           setNeedLogin(true);
           return;
         }
-        const err = e as { message?: string };
+        const err = e as { message?: string; status?: number };
+        if (err?.status === 401) {
+          setSessionExpired(true);
+          setNeedLogin(true);
+          return;
+        }
         const detail = err?.message ? `：${err.message}` : '';
         setBootError(`服务暂不可用${detail}，请稍后重试。`);
       });
   }, []);
 
   if (needLogin) {
-    return <Login onSuccess={() => { setNeedLogin(false); setReady(true); }} />;
+    return (
+      <Login
+        expired={sessionExpired}
+        onSuccess={() => {
+          setSessionExpired(false);
+          setNeedLogin(false);
+          setReady(true);
+        }}
+      />
+    );
   }
   if (bootError) {
     return (

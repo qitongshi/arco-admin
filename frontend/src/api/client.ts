@@ -18,6 +18,13 @@ import type {
 const API_BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
 
 const TOKEN_KEY = 'admin_auth_token';
+const AUTH_EXPIRED_EVENT = 'admin-auth-expired';
+
+/** 会话过期由应用层接管：清理令牌后直接回登录页，不按服务故障报错 */
+export function onAuthExpired(handler: () => void): () => void {
+  window.addEventListener(AUTH_EXPIRED_EVENT, handler);
+  return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handler);
+}
 
 export function getAuthToken(): string {
   try { return localStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
@@ -85,7 +92,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     };
     if (res.status === 401 && path !== '/auth/login') {
       clearAuthToken();
-      if (window.location.pathname !== '/login') window.location.assign('/login');
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
     }
     throw err;
   }

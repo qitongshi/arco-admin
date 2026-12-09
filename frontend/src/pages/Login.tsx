@@ -24,7 +24,10 @@ const FEATURES = [
   { icon: <IconFile />, title: '全程留痕', desc: '登录与操作记录可追溯' },
 ];
 
-export default function Login({ onSuccess }: { onSuccess: () => void }) {
+export default function Login({ onSuccess, expired = false }: {
+  onSuccess: () => void;
+  expired?: boolean;
+}) {
   const [form] = Form.useForm<LoginValues>();
   const navigate = useNavigate();
   const login = useSessionStore((s) => s.login);
@@ -85,7 +88,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
           <div className="login-card-head">
             <ArcoLogo size={34} title="" />
             <h2>登录工作台</h2>
-            <p>使用账号密码进入系统</p>
+            <p>{expired ? '会话已结束，请重新登录' : '使用账号密码进入系统'}</p>
           </div>
 
           <Form

@@ -11,8 +11,8 @@ import {
 import type { SessionView, AdminDuty } from '@/types/ontology';
 
 export class NotAuthenticatedError extends Error {
-  constructor() {
-    super('尚未登录');
+  constructor(public readonly expired = false) {
+    super(expired ? '会话已结束' : '尚未登录');
     this.name = 'NotAuthenticatedError';
   }
 }
@@ -90,12 +90,16 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 export async function bootstrapSession(): Promise<void> {
   if (!getAuthToken()) {
     useSessionStore.setState({ session: null, loading: false, availableDuties: [] });
-    throw new NotAuthenticatedError();
+    throw new NotAuthenticatedError(false);
   }
   try {
     adoptSession(await sessionApi.current());
   } catch (error) {
     useSessionStore.setState({ session: null, loading: false, availableDuties: [] });
+    const err = error as { status?: number; axiom?: string };
+    if (err?.status === 401 || err?.axiom === 'A2' || err?.axiom === 'A14') {
+      throw new NotAuthenticatedError(true);
+    }
     throw error;
   }
 }
