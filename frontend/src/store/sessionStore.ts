@@ -1,48 +1,101 @@
 /**
  * 会话与权限状态（Zustand）
  *
- * A5：按钮 / 路由显示判定唯一依据 = 会话 permKeys 并集包含目标 permKey；
- *     Menu.permKey 仅展示绑定，不得作为判定依据；禁止用 menuId / routePath 判定。
- * A14：permVersion 参与复核，权限撤销零延迟生效（切换履职身份即刷新会话）。
- * A2：token 不携带 permKeys / activeDuty，这里持有的是服务端会话态的只读投影。
+ * 权限判定只依据服务端会话投影；令牌仅用于请求头，不解析其中内容。
+ * 未登录是正常状态，不是服务故障，由应用入口引导到登录页。
  */
 import { create } from 'zustand';
-import { sessionApi } from '@/api/client';
-import type { SessionView } from '@/types/ontology';
-import type { AdminDuty } from '@/types/ontology';
+import {
+  authApi, clearAuthToken, getAuthToken, sessionApi, setApiDuty, setAuthToken,
+} from '@/api/client';
+import type { SessionView, AdminDuty } from '@/types/ontology';
+
+export class NotAuthenticatedError extends Error {
+  constructor() {
+    super('尚未登录');
+    this.name = 'NotAuthenticatedError';
+  }
+}
 
 interface SessionState {
   session: SessionView | null;
+  /** 当前账号持有的履职身份，决定顶栏切换器哪些项真正可用 */
+  availableDuties: string[];
   loading: boolean;
-  /** 切换履职身份（A16：换发会话） */
+  /** 账号密码登录：成功后立即装载服务端会话投影 */
+  login: (account: string, rawPassword: string) => Promise<void>;
+  /** 退出登录：先让服务端会话失效，再清除本地令牌 */
+  logout: () => Promise<void>;
   switchDuty: (duty: AdminDuty) => Promise<void>;
-  /** A5 单点判定 */
   can: (permKey: string) => boolean;
-  /** A17：仅审计管理员可读审计日志 */
   canReadAudit: () => boolean;
+}
+
+function adoptSession(session: SessionView, duties?: string[]): void {
+  setApiDuty((session.activeDuty as AdminDuty) ?? 'SYS_ADMIN');
+  useSessionStore.setState({
+    session,
+    loading: false,
+    availableDuties: duties ?? (session.activeDuty ? [session.activeDuty] : []),
+  });
 }
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   session: null,
+  availableDuties: [],
   loading: true,
+
+  login: async (account, rawPassword) => {
+    set({ loading: true });
+    try {
+      const result = await authApi.login(account, rawPassword);
+      setAuthToken(result.token);
+      adoptSession(await sessionApi.current(), result.availableDuties);
+    } catch (error) {
+      set({ loading: false });
+      throw error;
+    }
+  },
+
+  logout: async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // 服务端会话可能已过期，本地仍需清理
+    }
+    clearAuthToken();
+    set({ session: null, loading: false, availableDuties: [] });
+  },
 
   switchDuty: async (duty) => {
     set({ loading: true });
-    const s = await sessionApi.switchDuty(duty);
-    set({ session: s, loading: false });
+    const held = get().availableDuties;
+    try {
+      adoptSession(await sessionApi.switchDuty(duty), held);
+    } catch (error) {
+      set({ loading: false });
+      throw error;
+    }
   },
 
   can: (permKey) => {
     const s = get().session;
-    if (!s) return false;
-    return s.permKeys.includes(permKey);
+    return !!s && s.permKeys.includes(permKey);
   },
 
   canReadAudit: () => get().session?.activeDuty === 'AUDIT_ADMIN',
 }));
 
-/** 应用启动时装载一次会话（演示默认以系统管理员进入） */
+/** 应用启动时装载会话；没有令牌时抛出 NotAuthenticatedError */
 export async function bootstrapSession(): Promise<void> {
-  const s = await sessionApi.current('SYS_ADMIN');
-  useSessionStore.setState({ session: s, loading: false });
+  if (!getAuthToken()) {
+    useSessionStore.setState({ session: null, loading: false, availableDuties: [] });
+    throw new NotAuthenticatedError();
+  }
+  try {
+    adoptSession(await sessionApi.current());
+  } catch (error) {
+    useSessionStore.setState({ session: null, loading: false, availableDuties: [] });
+    throw error;
+  }
 }

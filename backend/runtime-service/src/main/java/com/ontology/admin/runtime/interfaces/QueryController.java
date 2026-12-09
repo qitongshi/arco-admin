@@ -9,13 +9,21 @@
  */
 package com.ontology.admin.runtime.interfaces;
 
+import com.ontology.admin.auth.bootstrap.AdapterWiring;
+import com.ontology.admin.auth.domain.model.session.SessionId;
+import com.ontology.admin.auth.domain.model.session.SessionState;
+import com.ontology.admin.auth.domain.model.shared.AdminDutyType;
+import com.ontology.admin.auth.interfaces.ApiException;
+import com.ontology.admin.auth.interfaces.AuthApi;
+import com.ontology.admin.auth.interfaces.AuthDtos;
 import com.ontology.admin.runtime.query.DemoQueryRepository;
 import com.ontology.admin.runtime.query.OntologyDtos;
+import com.ontology.admin.runtime.security.AuthViews;
+import com.ontology.admin.runtime.security.LoginPrincipal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,14 +40,18 @@ import java.util.Map;
 public class QueryController {
 
     private final DemoQueryRepository query;
+    private final AdapterWiring authWiring;
+    private final AuthApi authApi;
 
-    public QueryController(DemoQueryRepository query) {
+    public QueryController(DemoQueryRepository query, AdapterWiring authWiring, AuthApi authApi) {
         this.query = query;
+        this.authWiring = authWiring;
+        this.authApi = authApi;
     }
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        return Map.of("status", "UP", "ontology", "V3.0", "mode", "C14-readonly-demo");
+        return Map.of("status", "UP", "ontology", "V3.2", "mode", "demo");
     }
 
     // --- 字典上下文（A9：受控枚举唯一下拉来源） ---
@@ -65,15 +77,51 @@ public class QueryController {
 
     // --- 会话 / 权限（A2/A14：服务端会话态投影，不从 token 解析） ---
     @GetMapping("/session/current")
-    public ResponseEntity<Object> session(@RequestParam("duty") String duty) {
-        OntologyDtos.SessionView s = query.session(duty);
-        return s == null ? domainError(401, "A2", "未知履职身份，无法建立会话") : ResponseEntity.ok(s);
+    public ResponseEntity<Object> session() {
+        LoginPrincipal principal = AuthViews.currentPrincipal();
+        if (principal == null) return domainError(401, "A2", "登录状态已失效，请重新登录");
+        SessionState session = authWiring.sessionRepo
+                .findById(new SessionId(principal.sessionId())).orElse(null);
+        if (session == null) return domainError(401, "A14", "会话不存在或已失效");
+        return ResponseEntity.ok(sessionView(session, principal));
     }
 
     @PostMapping("/session/switch")
     public ResponseEntity<Object> switchDuty(@RequestParam("duty") String duty) {
-        OntologyDtos.SessionView s = query.switchDuty(duty);
-        return s == null ? domainError(401, "A2", "未知履职身份，无法换发会话") : ResponseEntity.ok(s);
+        LoginPrincipal principal = AuthViews.currentPrincipal();
+        if (principal == null) return domainError(401, "A2", "登录状态已失效，请重新登录");
+
+        AdminDutyType target;
+        try {
+            target = AdminDutyType.valueOf(duty);
+        } catch (IllegalArgumentException e) {
+            return domainError(400, "A16", "未知履职身份，无法切换");
+        }
+
+        try {
+            authApi.switchDuty(new AuthDtos.SwitchDutyRequest(principal.sessionId(), target));
+        } catch (ApiException e) {
+            return domainError(e.error().status(), e.error().axiom(), e.error().message());
+        }
+
+        SessionState session = authWiring.sessionRepo
+                .findById(new SessionId(principal.sessionId())).orElse(null);
+        if (session == null) return domainError(401, "A14", "会话不存在或已失效");
+        return ResponseEntity.ok(sessionView(session, principal));
+    }
+
+    /** 领域会话态 + 演示用户资料 → 前端会话视图 */
+    private OntologyDtos.SessionView sessionView(SessionState session, LoginPrincipal principal) {
+        String username = principal.account() == null ? "" : principal.account();
+        String nickname = username;
+        for (OntologyDtos.User u : query.users(null, null)) {
+            if (u.userId().equals(session.userId().value())) {
+                username = u.username();
+                nickname = u.nickname();
+                break;
+            }
+        }
+        return AuthViews.sessionView(session, username, nickname);
     }
 
     // --- 各上下文只读投影 ---
@@ -108,15 +156,16 @@ public class QueryController {
     @GetMapping("/login-logs")
     public List<OntologyDtos.LoginLog> loginLogs() { return query.loginLogs(); }
 
-    /** A17 服务端兜底：非 AUDIT_ADMIN 一律 403，不返回任何明细（前端隐藏只是 UX，不是鉴权） */
+    /** A17 服务端兜底：履职身份取自服务端会话态，前端传什么都无效 */
     @GetMapping("/operation-logs")
-    public ResponseEntity<Object> operationLogs(
-            @RequestHeader(value = "X-Active-Duty", required = false) String duty) {
-        if (!"AUDIT_ADMIN".equals(duty)) {
+    public ResponseEntity<Object> operationLogs() {
+        LoginPrincipal principal = AuthViews.currentPrincipal();
+        if (principal == null) return domainError(401, "A2", "登录状态已失效，请重新登录");
+        if (!"AUDIT_ADMIN".equals(principal.activeDuty())) {
             return domainError(403, "A17",
                     "A17 审计独占：完整明细读权限仅 AUDIT_ADMIN（C10 映射 403）");
         }
-        return ResponseEntity.ok(query.operationLogs(duty));
+        return ResponseEntity.ok(query.operationLogs(principal.activeDuty()));
     }
 
     private ResponseEntity<Object> domainError(int status, String axiom, String message) {

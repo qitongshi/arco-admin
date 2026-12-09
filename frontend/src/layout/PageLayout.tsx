@@ -11,8 +11,9 @@ import {
 import {
   IconDashboard, IconSettings, IconUser, IconUserGroup, IconMenu,
   IconMindMapping, IconBook, IconStorage, IconFolder,
-  IconEye, IconFile, IconDown, IconMenuFold, IconMenuUnfold, IconSwap,
+  IconEye, IconFile, IconDown, IconMenuFold, IconMenuUnfold, IconSwap, IconPoweroff,
 } from '@arco-design/web-react/icon';
+import ArcoLogo from '@/components/ArcoLogo';
 import { routes, filterVisibleRoutes, flattenLeaves, type RouteConfig } from '@/routes/routes';
 import { useSessionStore } from '@/store/sessionStore';
 import { useTabStore } from '@/store/tabStore';
@@ -60,8 +61,10 @@ export default function PageLayout() {
   const [collapsed, setCollapsed] = useState(false);
 
   const session = useSessionStore((s) => s.session);
+  const availableDuties = useSessionStore((s) => s.availableDuties);
   const can = useSessionStore((s) => s.can);
   const switchDuty = useSessionStore((s) => s.switchDuty);
+  const logout = useSessionStore((s) => s.logout);
   const tabs = useTabStore((s) => s.tabs);
   const openTab = useTabStore((s) => s.openTab);
   const closeTab = useTabStore((s) => s.closeTab);
@@ -88,6 +91,10 @@ export default function PageLayout() {
   }, [location.pathname, leaves, visible]);
 
   const handleDuty = async (duty: AdminDuty) => {
+    if (!availableDuties.includes(duty)) {
+      Message.warning('当前账号未持有该履职身份，请使用对应账号登录');
+      return;
+    }
     await switchDuty(duty);
     Message.success(`已切换为${DUTY_LABEL[duty]}，可见功能已更新`);
     // 切换后清理当前身份无权访问的标签（用最新会话判定，避免闭包取旧值）
@@ -110,6 +117,11 @@ export default function PageLayout() {
     }
   };
 
+  const handleLogout = async () => {
+    await logout();
+    window.location.assign('/login');
+  };
+
   const handleDeleteTab = (key: string) => {
     const next = closeTab(key);
     if (key === location.pathname && next) navigate(next);
@@ -126,10 +138,9 @@ export default function PageLayout() {
       >
         <div style={{
           height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontWeight: 700, fontSize: collapsed ? 14 : 16, color: 'var(--color-text-1)',
           borderBottom: '1px solid var(--color-border-2)', whiteSpace: 'nowrap',
         }}>
-          {collapsed ? 'OA' : '通用后台管理'}
+          <ArcoLogo size={30} title={collapsed ? '' : '通用后台管理'} />
         </div>
         <Menu
           selectedKeys={[location.pathname]}
@@ -162,13 +173,20 @@ export default function PageLayout() {
           <Dropdown
             position="br"
             droplist={
-              <Menu onClickMenuItem={(k) => void handleDuty(k as AdminDuty)}>
+              <Menu onClickMenuItem={(k) => {
+                if (k === 'logout') void handleLogout();
+                else void handleDuty(k as AdminDuty);
+              }}>
                 {(Object.keys(DUTY_LABEL) as AdminDuty[]).map((d) => (
                   <Menu.Item key={d}>
                     {DUTY_LABEL[d]}
                     {d === (session?.activeDuty ?? 'SYS_ADMIN') && <IconSwap style={{ marginLeft: 8 }} />}
                   </Menu.Item>
                 ))}
+                <div role="separator" style={{ height: 1, margin: '4px 0', background: 'var(--color-border-2)' }} />
+                <Menu.Item key="logout">
+                  <IconPoweroff style={{ marginRight: 8 }} />退出登录
+                </Menu.Item>
               </Menu>
             }
           >

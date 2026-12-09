@@ -1,13 +1,14 @@
 /**
- * 应用入口：路由表 + 权限守卫 + Arco ConfigProvider
- * A5：路由级权限判定以 permKey 为准；permKey 为空 → 全员可见。
+ * 应用入口：登录引导 + 路由表 + 权限守卫 + Arco ConfigProvider。
+ * 权限判定以会话 permKeys 为准；未登录由登录页接管，不再展示为空的加载态。
  */
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ConfigProvider, Spin, Result, Button } from '@arco-design/web-react';
 import zhCN from '@arco-design/web-react/es/locale/zh-CN';
 import PageLayout from '@/layout/PageLayout';
-import { bootstrapSession, useSessionStore } from '@/store/sessionStore';
+import Login from '@/pages/Login';
+import { bootstrapSession, NotAuthenticatedError, useSessionStore } from '@/store/sessionStore';
 import { flattenLeaves, filterVisibleRoutes, routes } from '@/routes/routes';
 
 import Dashboard from '@/pages/Dashboard';
@@ -45,7 +46,6 @@ function AppRoutes() {
   const session = useSessionStore((s) => s.session);
   const can = useSessionStore((s) => s.can);
 
-  // 首个可访问页（用于根路径跳转，随履职身份变化）
   const firstPath = flattenLeaves(filterVisibleRoutes(routes, can))[0]?.path ?? '/dashboard';
 
   const pageOf = (path: string) => {
@@ -69,6 +69,7 @@ function AppRoutes() {
     <Routes>
       <Route element={<PageLayout />}>
         <Route path="/" element={<Navigate to={firstPath} replace />} />
+        <Route path="/login" element={<Navigate to={firstPath} replace />} />
         {flattenLeaves(routes).map((r) => (
           <Route key={r.path} path={r.path} element={pageOf(r.path)} />
         ))}
@@ -78,20 +79,28 @@ function AppRoutes() {
   );
 }
 
-export default function App() {
+function AppBootstrap() {
   const [ready, setReady] = useState(false);
+  const [needLogin, setNeedLogin] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
 
   useEffect(() => {
     void bootstrapSession()
       .then(() => setReady(true))
       .catch((e: unknown) => {
+        if (e instanceof NotAuthenticatedError) {
+          setNeedLogin(true);
+          return;
+        }
         const err = e as { message?: string };
         const detail = err?.message ? `：${err.message}` : '';
         setBootError(`服务暂不可用${detail}，请稍后重试。`);
       });
   }, []);
 
+  if (needLogin) {
+    return <Login onSuccess={() => { setNeedLogin(false); setReady(true); }} />;
+  }
   if (bootError) {
     return (
       <div style={{ padding: 40 }}>
@@ -104,13 +113,15 @@ export default function App() {
       </div>
     );
   }
-
   if (!ready) return <Spin loading style={{ width: '100%', height: '100vh' }} />;
+  return <AppRoutes />;
+}
 
+export default function App() {
   return (
     <ConfigProvider locale={zhCN} size="default">
       <BrowserRouter>
-        <AppRoutes />
+        <AppBootstrap />
       </BrowserRouter>
     </ConfigProvider>
   );

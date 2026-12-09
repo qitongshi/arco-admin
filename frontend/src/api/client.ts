@@ -17,7 +17,26 @@ import type {
 
 const API_BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
 
-/** 当前履职身份：随服务端会话投影同步，供 A17 服务端鉴权头使用 */
+const TOKEN_KEY = 'admin_auth_token';
+
+export function getAuthToken(): string {
+  try { return localStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
+}
+
+function rememberToken(token: string): void {
+  authToken = token;
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* 浏览器禁用存储时仅保留内存态 */ }
+}
+
+export function setAuthToken(token: string): void { rememberToken(token); }
+export function clearAuthToken(): void { rememberToken(''); }
+
+let authToken = getAuthToken();
+
+/** 当前履职身份：随服务端会话投影同步，供服务端鉴权头使用 */
 let currentDuty: AdminDuty = 'SYS_ADMIN';
 export function setApiDuty(duty: AdminDuty): void { currentDuty = duty; }
 
@@ -43,6 +62,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       Accept: 'application/json',
       'X-Active-Duty': currentDuty,
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
@@ -63,6 +83,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       axiom,
       message: message || explainError(res.status),
     };
+    if (res.status === 401 && path !== '/auth/login') {
+      clearAuthToken();
+      if (window.location.pathname !== '/login') window.location.assign('/login');
+    }
     throw err;
   }
   return res.json() as Promise<T>;
@@ -92,12 +116,34 @@ export const dictionaryApi = {
 // 会话 / 权限（A2/A14：permKeys 来自服务端会话态，不从 token 解析）
 // ---------------------------------------------------------------------------
 
-export const sessionApi = {
-  current(duty: AdminDuty): Promise<SessionView> {
-    setApiDuty(duty);
-    return request<SessionView>(`/session/current?duty=${encodeURIComponent(duty)}`);
+/** 登录结果：令牌只用于请求头，权限与履职身份不从此对象解析 */
+export interface LoginResponse {
+  token: string;
+  sessionId: string;
+  activeDuty: string;
+  availableDuties: string[];
+  username: string;
+  nickname: string;
+}
+
+export const authApi = {
+  login(account: string, rawPassword: string): Promise<LoginResponse> {
+    return request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ account, rawPassword }),
+    });
   },
-  /** A16：切换履职身份须换发会话，permVersion 由服务端递增 */
+  logout(): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+  },
+};
+
+export const sessionApi = {
+  /** 服务端会话态投影；权限来自 SessionState，不来自令牌 */
+  current(): Promise<SessionView> {
+    return request<SessionView>('/session/current');
+  },
+  /** 切换履职身份由服务端更新会话态，令牌保持不变 */
   async switchDuty(duty: AdminDuty): Promise<SessionView> {
     const s = await request<SessionView>(`/session/switch?duty=${encodeURIComponent(duty)}`,
       { method: 'POST' });

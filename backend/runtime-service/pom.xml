@@ -18,6 +18,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
+    <!-- 认证框架适配：只在本模块 interfaces / infrastructure 使用，领域层零框架依赖 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
 
     <!-- 汇编八个上下文 domain，证明分层可装配；查询投影按 C14 与 domain 解耦 -->
     <dependency><groupId>com.ontology.admin</groupId><artifactId>common-domain</artifactId><version>${project.version}</version></dependency>
