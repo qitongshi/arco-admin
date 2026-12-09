@@ -11,6 +11,7 @@
 package com.ontology.admin.runtime.command;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.ontology.admin.auth.bootstrap.AdapterWiring;
 import com.ontology.admin.auth.domain.model.identity.UserIdentity;
 import com.ontology.admin.auth.domain.model.member.MemberStatus;
 import com.ontology.admin.auth.domain.model.member.User;
@@ -39,9 +40,12 @@ import java.util.UUID;
 public class CommandApplicationService {
 
     private final DemoCommandRepository repo;
+    /** 认证上下文的领域仓储：demo 写操作必须同步，否则登录侧看不到新用户/新口令 */
+    private final AdapterWiring authWiring;
 
-    public CommandApplicationService(DemoCommandRepository repo) {
+    public CommandApplicationService(DemoCommandRepository repo, AdapterWiring authWiring) {
         this.repo = repo;
+        this.authWiring = authWiring;
     }
 
     // ==================== 用户：A11 状态机 + A22 幂等 ====================
@@ -75,6 +79,7 @@ public class CommandApplicationService {
         }
         user.disable();
         row.put("status", user.status().name());
+        authWiring.userRepo.save(user);
         trace(user, "User", "停用用户", "POST /api/v1/users/" + userId + "/disable",
                 "REQUESTED", "", row);
         pullEvents(user);
@@ -92,6 +97,7 @@ public class CommandApplicationService {
         }
         user.enable();
         row.put("status", user.status().name());
+        authWiring.userRepo.save(user);
         trace(user, "User", "启用用户", "POST /api/v1/users/" + userId + "/enable",
                 "REQUESTED", "", row);
         pullEvents(user);
@@ -171,6 +177,10 @@ public class CommandApplicationService {
         userRow.put("status", user.status().name());
         repo.array("users").add(userRow);
 
+        // 同步认证上下文仓储：新建用户必须能被 LoginUseCase 解析到
+        authWiring.identityRepo.save(identity);
+        authWiring.userRepo.save(user);
+
         trace(user, "User", "新增用户", "POST /api/v1/users", "REQUESTED", username, userRow);
         pullEvents(user);
         pullEvents(identity);
@@ -220,6 +230,8 @@ public class CommandApplicationService {
         row.put("orgId", orgId);
         if (email == null || email.isBlank()) identityRow.remove("email"); else identityRow.put("email", email);
         if (mobile == null || mobile.isBlank()) identityRow.remove("mobile"); else identityRow.put("mobile", mobile);
+        authWiring.identityRepo.save(identity);
+        authWiring.userRepo.save(user);
         trace(changed ? user : null, "User", changed ? "编辑资料" : "编辑资料(幂等)",
                 "PUT /api/v1/users/" + userId + "/profile",
                 changed ? "REQUESTED" : "NOOP", beforeNickname + "/" + beforeOrg + " -> " + nickname + "/" + orgId, row);
@@ -236,6 +248,7 @@ public class CommandApplicationService {
         user.lock(untilInstant);
         row.put("status", user.status().name());
         row.put("lockedUntil", user.lockedUntil().toString());
+        authWiring.userRepo.save(user);
         trace(user, "User", "锁定用户", "POST /api/v1/users/" + userId + "/lock",
                 "REQUESTED", "until=" + until, row);
         pullEvents(user);
@@ -249,6 +262,7 @@ public class CommandApplicationService {
         user.unlock();
         row.put("status", user.status().name());
         row.remove("lockedUntil");
+        authWiring.userRepo.save(user);
         trace(user, "User", "解锁用户", "POST /api/v1/users/" + userId + "/unlock",
                 "REQUESTED", "", row);
         pullEvents(user);
@@ -269,6 +283,7 @@ public class CommandApplicationService {
                 identityRow.path("realNameVerified").asBoolean(), 0L);
         identity.resetPassword(newPassword, new CredentialVerifier(new InMemoryPasswordHasher()));
         identityRow.put("passwordHash", identity.passwordHashForPersistence());
+        authWiring.identityRepo.save(identity);
         trace(null, "User", "重置密码", "PUT /api/v1/users/" + userId + "/password",
                 "REQUESTED", "管理员重置口令（hash 不回显）", row);
         pullEvents(identity);
