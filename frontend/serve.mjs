@@ -13,6 +13,18 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const port = Number(process.env.PORT || 3000);
 /** 后端 runtime-service 地址；静态部署时用环境变量覆盖为网关地址 */
 const API_TARGET = process.env.API_TARGET || 'http://127.0.0.1:8080';
+/**
+ * 托管网关常剥离 Authorization / Cookie / 自定义头。登录响应经过本代理时记住薄令牌，
+ * 后续请求在转发给后端的这一段补回 Authorization，浏览器侧无需暴露令牌参数。
+ * 演示环境为单会话模型；令牌按请求携带的平台 Cookie 归档，本地开发落在 local 桶。
+ * 生产应改为网关层统一鉴权或服务端 HttpOnly Cookie，不再依赖代理内存态。
+ */
+const sessionTokens = new Map();
+function sessionKey(req) {
+  const cookie = req.headers.cookie || '';
+  const match = cookie.match(/(?:^|;\s*)__wb_rsc=([^;]+)/);
+  return match ? match[1] : 'local';
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -43,6 +55,9 @@ const server = http.createServer((req, res) => {
 
   // API 反向代理：/api/v1/* 原样转发到后端，路径与 frontend/src/api/client.ts 的 API_BASE 一致
   if (urlPath.startsWith('/api/')) {
+    const isLogin = urlPath === '/api/v1/auth/login';
+    const isLogout = urlPath === '/api/v1/auth/logout';
+    const key = sessionKey(req);
     let target;
     try {
       target = new URL(req.url || '/', API_TARGET);
@@ -51,10 +66,31 @@ const server = http.createServer((req, res) => {
       res.end('Bad Gateway URL');
       return;
     }
+    const proxyHeaders = { ...req.headers, host: target.host };
+    const storedToken = sessionTokens.get(key);
+    if (storedToken && !isLogin) proxyHeaders.authorization = `Bearer ${storedToken}`;
+
     const proxyReq = http.request(target, {
       method: req.method,
-      headers: { ...req.headers, host: target.host },
+      headers: proxyHeaders,
     }, (proxyRes) => {
+      // 登录成功：从响应提取薄令牌，后续请求在代理侧补回 Authorization
+      if (isLogin && proxyRes.statusCode === 200) {
+        const chunks = [];
+        proxyRes.on('data', (chunk) => chunks.push(chunk));
+        proxyRes.on('end', () => {
+          const payload = Buffer.concat(chunks);
+          try {
+            const json = JSON.parse(payload.toString('utf8'));
+            if (typeof json.token === 'string') sessionTokens.set(key, json.token);
+          } catch { /* 非 JSON 响应不更新会话 */ }
+          res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
+          res.end(payload);
+        });
+        return;
+      }
+      if (isLogout && proxyRes.statusCode === 200) sessionTokens.delete(key);
+      if (proxyRes.statusCode === 401 && !isLogin) sessionTokens.delete(key);
       res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
       proxyRes.pipe(res);
     });

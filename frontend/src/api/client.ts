@@ -33,8 +33,15 @@ export function getAuthToken(): string {
 function rememberToken(token: string): void {
   authToken = token;
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+      // 托管网关可能剥离 Authorization 及自定义头；Cookie 作为等价承载通道。
+      // demo 下由前端写入，生产应改为服务端下发 HttpOnly + Secure Cookie。
+      document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; SameSite=Lax; Max-Age=604800`;
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      document.cookie = `${TOKEN_KEY}=; Path=/; SameSite=Lax; Max-Age=0`;
+    }
   } catch { /* 浏览器禁用存储时仅保留内存态 */ }
 }
 
@@ -69,7 +76,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       Accept: 'application/json',
       'X-Active-Duty': currentDuty,
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(authToken ? {
+        Authorization: `Bearer ${authToken}`,
+        // 公网托管网关可能不透传 Authorization，同时携带等价自定义头
+        'X-Auth-Token': `Bearer ${authToken}`,
+      } : {}),
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },

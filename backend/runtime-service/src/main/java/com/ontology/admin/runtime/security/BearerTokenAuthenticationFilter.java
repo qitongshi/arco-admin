@@ -14,6 +14,7 @@ import com.ontology.admin.auth.interfaces.AuthApi;
 import com.ontology.admin.auth.interfaces.AuthDtos;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -23,10 +24,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Component
 public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
+
+    /** 与前端 client.ts 保持同名；仅承载薄 token，不携带权限数据 */
+    private static final String TOKEN_COOKIE = "admin_auth_token";
 
     private final AuthApi authApi;
     private final AdapterWiring wiring;
@@ -44,10 +50,35 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
                 || path.equals("/api/v1/health");
     }
 
+    private static String tokenFromCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) {
+            if (TOKEN_COOKIE.equals(cookie.getName())) {
+                return URLDecoder.decode(cookie.getValue(), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            // 部分托管网关不透传 Authorization；前端同时发送 X-Auth-Token 作为等价承载头
+            String alt = request.getHeader("X-Auth-Token");
+            if (alt != null && !alt.isBlank()) {
+                header = alt.startsWith("Bearer ") ? alt : "Bearer " + alt;
+            }
+        }
+        if (header == null || !header.startsWith("Bearer ")) {
+            // 更严格的托管网关会剥离所有自定义头，此时退回 Cookie（网关必透传）
+            String cookieToken = tokenFromCookie(request);
+            if (cookieToken != null && !cookieToken.isBlank()) {
+                header = "Bearer " + cookieToken;
+            }
+        }
         if (header != null && header.startsWith("Bearer ")
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(7).trim();
