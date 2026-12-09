@@ -309,6 +309,9 @@ public class CommandApplicationService {
 
         if (!oldValue.equals(newValue)) {
             row.put("configValue", newValue);
+            if ("security.threeAdminsEnabled".equals(key.value())) {
+                authWiring.setThreeAdminsEnabled(Boolean.parseBoolean(newValue));
+            }
             trace(config, "SystemConfig", "修改配置值", "PUT /api/v1/configs/" + configId,
                     "REQUESTED", key.value() + ": " + oldValue + " -> " + newValue, row);
         } else {

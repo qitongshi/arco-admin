@@ -83,12 +83,17 @@ public class DemoQueryRepository {
         if (s == null) return null;
         return new OntologyDtos.SessionView(
                 s.identityId(), s.userId(), s.username(), s.nickname(),
-                s.activeDuty(), s.permKeys(), s.permVersion() + 1);
+                s.activeDuty(), s.permKeys(), s.permVersion() + 1, s.threeAdminsEnabled());
     }
 
     /** A17：仅 AUDIT_ADMIN 可读全局审计日志 */
     public List<OntologyDtos.OperationLog> operationLogs(String duty) {
         if (!"AUDIT_ADMIN".equals(duty)) return List.of();
+        return operationLogsUnrestricted();
+    }
+
+    /** CFG-01 关闭时由 A3 权限键判定后的只读投影，不再按履职身份过滤 */
+    public List<OntologyDtos.OperationLog> operationLogsUnrestricted() {
         return list("operationLogs", OntologyDtos.OperationLog.class);
     }
 

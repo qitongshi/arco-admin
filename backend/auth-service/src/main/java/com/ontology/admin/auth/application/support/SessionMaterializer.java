@@ -31,27 +31,32 @@ public final class SessionMaterializer {
     private final Ports.PermissionVersionPort versions;
     private final Ports.DutyAssignmentPort duties;
     private final DutySeparationSpec dutySpec;
+    private final Ports.ThreeAdminFeaturePort feature;
     private final IdGenerator ids;
 
     public SessionMaterializer(Ports.PermissionGrantCollector grants,
                                Ports.PermissionVersionPort versions,
                                Ports.DutyAssignmentPort duties,
                                DutySeparationSpec dutySpec,
+                               Ports.ThreeAdminFeaturePort feature,
                                IdGenerator ids) {
         this.grants = Objects.requireNonNull(grants);
         this.versions = Objects.requireNonNull(versions);
         this.duties = Objects.requireNonNull(duties);
         this.dutySpec = Objects.requireNonNull(dutySpec);
+        this.feature = Objects.requireNonNull(feature);
         this.ids = Objects.requireNonNull(ids);
     }
 
     /** A16：登录时确定唯一 ActiveDuty；普通成员返回 null */
     public ActiveDuty resolveDuty(IdentityId identityId, AdminDutyType requested) {
+        if (!feature.enabled()) return null;
         return dutySpec.resolveOnLogin(identityId.value(), requested);
     }
 
-    /** 前端履职切换器数据源（不含未持有的身份） */
+    /** 前端履职切换器数据源（不含未持有的身份）；CFG-01 关闭时恒为空 */
     public List<String> availableDuties(IdentityId identityId) {
+        if (!feature.enabled()) return List.of();
         return duties.dutiesOf(identityId.value()).stream()
                 .map(d -> d.duty().name())
                 .distinct()

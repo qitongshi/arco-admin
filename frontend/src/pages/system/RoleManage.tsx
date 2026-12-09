@@ -10,6 +10,7 @@ import { SearchForm } from '@/components/SearchForm';
 import { StatusTag } from '@/components/StatusTag';
 import { Permission } from '@/components/Permission';
 import { queryApi } from '@/api/client';
+import { useSessionStore } from '@/store/sessionStore';
 import { DICT_COMMON_STATUS } from '@/types/ontology';
 import type { Role, Permission as Perm } from '@/types/ontology';
 
@@ -26,6 +27,10 @@ export default function RoleManage() {
   const [detail, setDetail] = useState<Role | null>(null);
   const [grantRole, setGrantRole] = useState<Role | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
+  const threeAdminsEnabled = useSessionStore((s) => s.session?.threeAdminsEnabled === true);
+
+  // 三员管理关闭时强制回到常规角色页，避免停留在已隐藏的三员页签
+  useEffect(() => { if (!threeAdminsEnabled && tab === 'duty') setTab('normal'); }, [threeAdminsEnabled, tab]);
 
   const reload = () => {
     void Promise.all([queryApi.roles(), queryApi.permissions()])
@@ -42,10 +47,10 @@ export default function RoleManage() {
     { title: '角色编号', dataIndex: 'roleId', width: 100 },
     { title: '角色名称', dataIndex: 'roleName', width: 150 },
     { title: '角色标识', dataIndex: 'roleKey', width: 180 },
-    {
-      title: '履职身份', dataIndex: 'adminDutyType', width: 140,
+    ...(threeAdminsEnabled ? [{
+      title: '履职身份', dataIndex: 'adminDutyType' as const, width: 140,
       render: (v: string | undefined) => v ? <StatusTag dictTypeCode={SYS_ADMIN_DUTY_DICT} value={v} /> : <Tag size="small">—</Tag>,
-    },
+    }] : []),
     { title: '数据范围', dataIndex: 'dataScope', width: 140, render: (v: string) => <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={v} /> },
     { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => <StatusTag dictTypeCode={DICT_COMMON_STATUS} value={v} /> },
     {
@@ -73,10 +78,10 @@ export default function RoleManage() {
 
   const tabs = [
     { key: 'normal', title: `常规角色 (${normalRoles.length})` },
-    { key: 'duty', title: `三员角色 (${dutyRoles.length})` },
+    ...(threeAdminsEnabled ? [{ key: 'duty', title: `三员角色 (${dutyRoles.length})` }] : []),
   ];
 
-  const currentList = tab === 'normal' ? normalRoles : dutyRoles;
+  const currentList = threeAdminsEnabled && tab === 'duty' ? dutyRoles : normalRoles;
 
   return (
     <PageContainer>
@@ -127,7 +132,7 @@ export default function RoleManage() {
               {
                 title: '权限配置',
                 fields: [
-                  { label: '履职身份', value: detail.adminDutyType ?? '—' },
+                  ...(threeAdminsEnabled ? [{ label: '履职身份', value: detail.adminDutyType ?? '—' }] : []),
                   { label: '数据范围', value: <StatusTag dictTypeCode={SYS_DATA_SCOPE_DICT} value={detail.dataScope} /> },
                   { label: '系统内置', value: detail.builtIn ? '是（系统内置，不可修改和删除）' : '否', full: true },
                 ],

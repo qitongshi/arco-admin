@@ -61,6 +61,7 @@ export default function PageLayout() {
   const [collapsed, setCollapsed] = useState(false);
 
   const session = useSessionStore((s) => s.session);
+  const threeAdminsEnabled = session?.threeAdminsEnabled === true;
   const availableDuties = useSessionStore((s) => s.availableDuties);
   const can = useSessionStore((s) => s.can);
   const switchDuty = useSessionStore((s) => s.switchDuty);
@@ -91,6 +92,7 @@ export default function PageLayout() {
   }, [location.pathname, leaves, visible]);
 
   const handleDuty = async (duty: AdminDuty) => {
+    if (!threeAdminsEnabled) return;
     if (!availableDuties.includes(duty)) {
       Message.warning('当前账号未持有该履职身份，请使用对应账号登录');
       return;
@@ -175,15 +177,17 @@ export default function PageLayout() {
             droplist={
               <Menu onClickMenuItem={(k) => {
                 if (k === 'logout') void handleLogout();
-                else void handleDuty(k as AdminDuty);
+                else if (threeAdminsEnabled) void handleDuty(k as AdminDuty);
               }}>
-                {(Object.keys(DUTY_LABEL) as AdminDuty[]).map((d) => (
+                {threeAdminsEnabled && (Object.keys(DUTY_LABEL) as AdminDuty[]).map((d) => (
                   <Menu.Item key={d}>
                     {DUTY_LABEL[d]}
-                    {d === (session?.activeDuty ?? 'SYS_ADMIN') && <IconSwap style={{ marginLeft: 8 }} />}
+                    {d === session?.activeDuty && <IconSwap style={{ marginLeft: 8 }} />}
                   </Menu.Item>
                 ))}
-                <div role="separator" style={{ height: 1, margin: '4px 0', background: 'var(--color-border-2)' }} />
+                {threeAdminsEnabled && (
+                  <div role="separator" style={{ height: 1, margin: '4px 0', background: 'var(--color-border-2)' }} />
+                )}
                 <Menu.Item key="logout">
                   <IconPoweroff style={{ marginRight: 8 }} />退出登录
                 </Menu.Item>
@@ -195,7 +199,9 @@ export default function PageLayout() {
                 {session?.nickname?.slice(0, 1) ?? 'U'}
               </Avatar>
               <span>{session?.nickname}</span>
-              <Tag size="small">{DUTY_LABEL[session?.activeDuty ?? 'SYS_ADMIN']}</Tag>
+              {threeAdminsEnabled && session?.activeDuty && (
+                <Tag size="small">{DUTY_LABEL[session.activeDuty]}</Tag>
+              )}
               <IconDown />
             </Space>
           </Dropdown>

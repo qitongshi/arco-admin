@@ -277,4 +277,6 @@ export interface SessionView {
   permKeys: string[];
   /** A14：权限撤销零延迟生效，每次请求复核 */
   permVersion: number;
+  /** CFG-01：三员管理是否在运行时启用；关闭时不展示履职身份与切换入口 */
+  threeAdminsEnabled: boolean;
 }

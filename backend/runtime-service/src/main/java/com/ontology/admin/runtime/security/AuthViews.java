@@ -45,7 +45,7 @@ public final class AuthViews {
 
     /** 服务端会话态 → 前端会话视图；permKeys 只来自 SessionState，不从 token 解析 */
     public static OntologyDtos.SessionView sessionView(
-            SessionState session, String username, String nickname) {
+            SessionState session, String username, String nickname, boolean threeAdminsEnabled) {
         List<String> keys = session.permKeys().stream()
                 .map(PermKey::value)
                 .sorted()
@@ -58,7 +58,8 @@ public final class AuthViews {
                 nickname,
                 duty,
                 keys,
-                (int) session.permVersion());
+                (int) session.permVersion(),
+                threeAdminsEnabled);
     }
 
     public static String userField(ObjectNode root, String userId, String field, String fallback) {

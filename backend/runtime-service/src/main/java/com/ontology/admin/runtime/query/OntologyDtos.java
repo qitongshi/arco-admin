@@ -68,5 +68,6 @@ public final class OntologyDtos {
     /** A2/A14：permKeys 来自服务端会话态投影，不从 token 解析 */
     public record SessionView(
             String identityId, String userId, String username, String nickname,
-            String activeDuty, List<String> permKeys, int permVersion) {}
+            String activeDuty, List<String> permKeys, int permVersion,
+            boolean threeAdminsEnabled) {}
 }

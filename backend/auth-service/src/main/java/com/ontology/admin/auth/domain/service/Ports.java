@@ -43,6 +43,11 @@ public final class Ports {
         List<ActiveDuty> dutiesOf(String identityId);
     }
 
+    /** CFG-01：三员管理功能开关（配置上下文下发，关闭时不签发履职身份） */
+    public interface ThreeAdminFeaturePort {
+        boolean enabled();
+    }
+
     /** A14 / 决策2：服务端版本号，Redis INCR 单调递增 */
     public interface PermissionVersionPort {
         long current();

@@ -208,7 +208,7 @@ export const systemConfigs: SystemConfig[] = [
 export const demoSessions: Record<AdminDuty, SessionView> = {
   SYS_ADMIN: {
     identityId: 'id-001', userId: 'u-p01', username: 'sys_admin', nickname: '系统管理员',
-    activeDuty: 'SYS_ADMIN', permVersion: 7,
+    activeDuty: 'SYS_ADMIN', permVersion: 7, threeAdminsEnabled: false,
     // A17：SYS_ADMIN 对审计日志零读权限 → 不含 audit:log:list
     permKeys: [
       'system:user:list', 'system:user:create', 'system:user:update', 'system:user:disable',
@@ -219,7 +219,7 @@ export const demoSessions: Record<AdminDuty, SessionView> = {
   },
   SEC_ADMIN: {
     identityId: 'id-002', userId: 'u-p02', username: 'sec_admin', nickname: '安全管理员',
-    activeDuty: 'SEC_ADMIN', permVersion: 4,
+    activeDuty: 'SEC_ADMIN', permVersion: 4, threeAdminsEnabled: false,
     // §6 职责矩阵：SEC_ADMIN 管角色/权限/数据权限；禁止建账号、读业务数据、改审计日志
     permKeys: [
       'system:role:list', 'system:role:create', 'system:role:grant',
@@ -228,7 +228,7 @@ export const demoSessions: Record<AdminDuty, SessionView> = {
   },
   AUDIT_ADMIN: {
     identityId: 'id-003', userId: 'u-p03', username: 'audit_admin', nickname: '审计管理员',
-    activeDuty: 'AUDIT_ADMIN', permVersion: 3,
+    activeDuty: 'AUDIT_ADMIN', permVersion: 3, threeAdminsEnabled: false,
     // A17：仅 AUDIT_ADMIN 可读审计日志；且禁止建账号、授权、改业务配置
     permKeys: ['audit:log:list', 'audit:log:export'],
   },

@@ -20,6 +20,7 @@ export default function AuditLog() {
   const [keyword, setKeyword] = useState('');
   const [detail, setDetail] = useState<OperationLog | null>(null);
   const canReadAudit = useSessionStore((s) => s.canReadAudit);
+  const threeAdminsEnabled = useSessionStore((s) => s.session?.threeAdminsEnabled === true);
 
   const reload = () => { void queryApi.operationLogs().then(setLogs); };
   useEffect(reload, []);
@@ -35,7 +36,9 @@ export default function AuditLog() {
   if (!canReadAudit()) {
     return (
       <PageContainer>
-        <Alert type="error" content="操作日志的完整明细仅审计管理员可查看。请在右上角切换身份为「审计管理员」。" />
+        <Alert type="error" content={threeAdminsEnabled
+          ? '操作日志的完整明细仅审计管理员可查看。请在右上角切换身份为「审计管理员」。'
+          : '你没有查看操作日志的权限，请联系管理员开通。'} />
       </PageContainer>
     );
   }

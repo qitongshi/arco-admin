@@ -51,7 +51,7 @@ public class QueryController {
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        return Map.of("status", "UP", "ontology", "V3.2", "mode", "demo");
+        return Map.of("status", "UP", "ontology", "V3.3", "mode", "demo");
     }
 
     // --- 字典上下文（A9：受控枚举唯一下拉来源） ---
@@ -90,6 +90,9 @@ public class QueryController {
     public ResponseEntity<Object> switchDuty(@RequestParam("duty") String duty) {
         LoginPrincipal principal = AuthViews.currentPrincipal();
         if (principal == null) return domainError(401, "A2", "登录状态已失效，请重新登录");
+        if (!authWiring.threeAdminsEnabled()) {
+            return domainError(409, "A16", "三员管理未启用，无法切换履职身份");
+        }
 
         AdminDutyType target;
         try {
@@ -121,7 +124,7 @@ public class QueryController {
                 break;
             }
         }
-        return AuthViews.sessionView(session, username, nickname);
+        return AuthViews.sessionView(session, username, nickname, authWiring.threeAdminsEnabled());
     }
 
     // --- 各上下文只读投影 ---
@@ -156,16 +159,29 @@ public class QueryController {
     @GetMapping("/login-logs")
     public List<OntologyDtos.LoginLog> loginLogs() { return query.loginLogs(); }
 
-    /** A17 服务端兜底：履职身份取自服务端会话态，前端传什么都无效 */
+    /** 审计日志读鉴权：CFG-01 开启按 A17 独占，关闭按 A3 权限键 */
     @GetMapping("/operation-logs")
     public ResponseEntity<Object> operationLogs() {
         LoginPrincipal principal = AuthViews.currentPrincipal();
         if (principal == null) return domainError(401, "A2", "登录状态已失效，请重新登录");
-        if (!"AUDIT_ADMIN".equals(principal.activeDuty())) {
-            return domainError(403, "A17",
-                    "A17 审计独占：完整明细读权限仅 AUDIT_ADMIN（C10 映射 403）");
+        SessionState session = authWiring.sessionRepo
+                .findById(new SessionId(principal.sessionId())).orElse(null);
+        if (session == null) return domainError(401, "A14", "会话不存在或已失效");
+
+        if (authWiring.threeAdminsEnabled()) {
+            if (!"AUDIT_ADMIN".equals(principal.activeDuty())) {
+                return domainError(403, "A17",
+                        "A17 审计独占：完整明细读权限仅 AUDIT_ADMIN（C10 映射 403）");
+            }
+            return ResponseEntity.ok(query.operationLogs(principal.activeDuty()));
         }
-        return ResponseEntity.ok(query.operationLogs(principal.activeDuty()));
+
+        boolean canRead = session.permKeys().stream()
+                .anyMatch(k -> "audit:log:list".equals(k.value()));
+        if (!canRead) {
+            return domainError(403, "A3", "当前身份没有审计日志读权限");
+        }
+        return ResponseEntity.ok(query.operationLogsUnrestricted());
     }
 
     private ResponseEntity<Object> domainError(int status, String axiom, String message) {

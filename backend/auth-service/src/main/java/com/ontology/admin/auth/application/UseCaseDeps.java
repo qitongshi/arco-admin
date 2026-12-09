@@ -26,6 +26,7 @@ public record UseCaseDeps(
         CredentialVerifier verifier,
         SessionValiditySpec validitySpec,
         DutySeparationSpec dutySpec,
+        Ports.ThreeAdminFeaturePort threeAdminFeature,
         Ports.PermissionVersionPort versionPort,
         SessionMaterializer materializer,
         AuthSpecifications.IdentityContactUniqueSpec contactSpec,
@@ -44,6 +45,7 @@ public record UseCaseDeps(
         Objects.requireNonNull(verifier, "verifier");
         Objects.requireNonNull(validitySpec, "validitySpec");
         Objects.requireNonNull(dutySpec, "dutySpec");
+        Objects.requireNonNull(threeAdminFeature, "threeAdminFeature");
         Objects.requireNonNull(versionPort, "versionPort");
         Objects.requireNonNull(materializer, "materializer");
         Objects.requireNonNull(contactSpec, "contactSpec");

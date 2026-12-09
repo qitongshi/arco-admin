@@ -26,6 +26,9 @@ public final class SwitchDutyUseCase {
 
     public Results.SwitchResult execute(Commands.SwitchDutyCommand cmd) {
         Objects.requireNonNull(cmd, "切换履职命令不能为空");
+        if (!d.threeAdminFeature().enabled()) {
+            throw new DomainRuleViolation("A16", "三员管理未启用，无法切换履职身份");
+        }
         if (cmd.targetDuty() == null) {
             throw new DomainRuleViolation("A16", "目标履职身份不能为空");
         }

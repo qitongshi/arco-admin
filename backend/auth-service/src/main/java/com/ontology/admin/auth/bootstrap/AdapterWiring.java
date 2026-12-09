@@ -33,6 +33,7 @@ import com.ontology.admin.auth.interfaces.AuthApiImpl;
 
 import java.time.Clock;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * AdapterWiring —— 组合根（Composition Root）。
@@ -62,6 +63,9 @@ public final class AdapterWiring {
     public final InMemoryLoginFailureRecorder failures = new InMemoryLoginFailureRecorder();
     public final InMemoryOutbox outbox = new InMemoryOutbox();
 
+    /** CFG-01：三员管理运行时开关，默认关闭；由配置上下文在启动 / 配置变更时更新 */
+    private final AtomicBoolean threeAdminsEnabled = new AtomicBoolean(false);
+
     // ----- application + interfaces -----
     public final UseCases useCases;
     public final AuthApi authApi;
@@ -72,11 +76,13 @@ public final class AdapterWiring {
                 new DutySeparationSpec(DutySeparationMatrix.defaultMatrix(), dutyPort);
         SessionValiditySpec validitySpec = new SessionValiditySpec(versionPort);
         SessionMaterializer materializer =
-                new SessionMaterializer(grantPort, versionPort, dutyPort, dutySpec, ids);
+                new SessionMaterializer(grantPort, versionPort, dutyPort, dutySpec,
+                        () -> threeAdminsEnabled.get(), ids);
 
         UseCaseDeps deps = new UseCaseDeps(
                 identityRepo, userRepo, sessionRepo,
                 verifier, validitySpec, dutySpec,
+                () -> threeAdminsEnabled.get(),
                 versionPort, materializer,
                 new AuthSpecifications.IdentityContactUniqueSpec(identityRepo),
                 new AuthSpecifications.UsernameUniqueSpec(userRepo),
@@ -112,6 +118,15 @@ public final class AdapterWiring {
     public AdapterWiring seedDuty(String identityId, AdminDutyType duty) {
         dutyPort.assign(identityId, duty);
         return this;
+    }
+
+    /** CFG-01：配置上下文变更三员开关时同步到认证用例 */
+    public void setThreeAdminsEnabled(boolean enabled) {
+        threeAdminsEnabled.set(enabled);
+    }
+
+    public boolean threeAdminsEnabled() {
+        return threeAdminsEnabled.get();
     }
 
     /** 暴露端口类型，便于验证"应用服务只依赖接口、不依赖具体实现" */

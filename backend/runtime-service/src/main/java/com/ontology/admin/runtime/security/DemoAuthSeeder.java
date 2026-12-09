@@ -49,6 +49,18 @@ public class DemoAuthSeeder implements ApplicationRunner {
         seedIdentities(root);
         seedUsers(root);
         seedGrants(root);
+        seedFeatureFlags(root);
+    }
+
+    /** CFG-01：从系统配置初始化三员管理开关，默认关闭 */
+    private void seedFeatureFlags(ObjectNode root) {
+        JsonNode configs = root.get("systemConfigs");
+        if (configs == null || !configs.isArray()) return;
+        for (JsonNode n : configs) {
+            if ("security.threeAdminsEnabled".equals(text(n, "configKey"))) {
+                wiring.setThreeAdminsEnabled(Boolean.parseBoolean(text(n, "configValue", "false")));
+            }
+        }
     }
 
     private void seedIdentities(ObjectNode root) {

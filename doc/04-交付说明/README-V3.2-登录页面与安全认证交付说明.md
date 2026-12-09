@@ -73,3 +73,22 @@
 - **本体影响**：无。A2 / A13 / A14 语义与接口契约不变。
 - **验证**：新增用户 → 登录 200；重置口令 → 新口令 200 / 旧口令 401；锁定 → 登录 401。全部通过。
 - **demo 约束**：新增用户与口令变更保存在内存态，后端重启后回到 `demo-data.json` 的预置状态；生产由 MyBatis-Plus 仓储替换，不涉及领域层改动。
+
+## 十、三员管理功能开关（V3.3）
+
+- **需求**：三员管理由系统配置决定开关，默认关闭，关闭时不启用相关功能。本体变更单见 `doc/02-本体变更单/17-本体变更单-V3.2至V3.3.md`，配置约束记为 **CFG-01**，不占用公理编号。
+- **配置键**：`security.threeAdminsEnabled`（BOOLEAN，默认 `false`，配置编号 `c-006`）。通过 `PUT /api/v1/configs/c-006?value=true|false` 修改，命令侧即时同步到认证开关，无需重启；重启后回到 `demo-data.json` 的预置默认值。
+- **关闭态运行时行为**：
+  1. 登录不签发履职身份：`activeDuty` 为空、`availableDuties` 为空；
+  2. `GET /session/current` 返回 `threeAdminsEnabled: false`，前端据此隐藏履职身份与切换入口；
+  3. `POST /session/switch` 返回 `409 / A16`「三员管理未启用，无法切换履职身份」，不产生领域事件；
+  4. `GET /operation-logs` 退化为常规权限键判定，持有 `audit:log:list` 即可读（演示账号 `sys_admin` 已授予该权限键）；
+  5. 前端隐藏顶栏身份标签与切换菜单、工作台当前身份与登录日志身份列、角色管理三员角色页签与履职身份列、审计页「切换审计管理员」提示（改为无权限提示）。
+- **开启态运行时行为**：恢复 A4-1 / A16 / A17 全部语义——登录签发 `ActiveDuty`、切换接口恢复、审计日志由 `AUDIT_ADMIN` 独占（非审计身份返回 `403 / A17`），三员互斥校验照常生效。
+- **本体影响**：三员 Class / ObjectProperty / 角色 / 矩阵 / 公理条文全部保留，仅增加配置约束 CFG-01 与 `SessionView` 只读投影字段 `threeAdminsEnabled`；不新增异常码，A24 继续空缺。
+- **验证记录**：
+  - `mvn -DskipTests package`、`pnpm typecheck`、`pnpm build`：全部通过；
+  - 关闭态：登录无履职身份、会话投影 `false`、切换 `409/A16`、审计日志 `200`；
+  - 开启态：重新登录签发 `SYS_ADMIN`、会话投影 `true`、持有身份切换 `200`、越权切换 `403/A16`、`audit_admin` 读日志 `200`、`sys_admin` 读日志 `403/A17`；
+  - 直连 8080 与前端代理 3000 双链路均通过；重启后自动回到默认关闭态，`/api/v1/health` 显示 `ontology: V3.3`。
+- **生产替换点**：`ThreeAdminFeaturePort` 当前由内存开关实现，生产应改为读取配置中心（Nacos）或配置仓储并支持热更新；前端仍按 `SessionView.threeAdminsEnabled` 投影渲染，无需改动。

@@ -863,6 +863,13 @@
       "configValue": "{\"minLength\":12,\"requireSpecial\":true}",
       "valueType": "JSON",
       "description": "密码策略"
+    },
+    {
+      "configId": "c-006",
+      "configKey": "security.threeAdminsEnabled",
+      "configValue": "false",
+      "valueType": "BOOLEAN",
+      "description": "是否启用三员管理（默认关闭）"
     }
   ],
   "demoSessions": {
@@ -887,7 +894,8 @@
         "system:config:update",
         "system:file:list",
         "system:file:upload",
-        "system:file:delete"
+        "system:file:delete",
+        "audit:log:list"
       ]
     },
     "SEC_ADMIN": {

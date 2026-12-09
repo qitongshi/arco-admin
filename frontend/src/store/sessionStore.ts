@@ -83,7 +83,14 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     return !!s && s.permKeys.includes(permKey);
   },
 
-  canReadAudit: () => get().session?.activeDuty === 'AUDIT_ADMIN',
+  canReadAudit: () => {
+    const s = get().session;
+    if (!s) return false;
+    // CFG-01：三员关闭时审计日志退化为常规权限键判定，不再依赖履职身份
+    return s.threeAdminsEnabled
+      ? s.activeDuty === 'AUDIT_ADMIN'
+      : s.permKeys.includes('audit:log:list');
+  },
 }));
 
 /** 应用启动时装载会话；没有令牌时抛出 NotAuthenticatedError */

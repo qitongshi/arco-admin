@@ -73,7 +73,8 @@ export default function Dashboard() {
     { label: '菜单', value: counts.menus, icon: <IconMenu />, color: '#14C9C9' },
     { label: '文件', value: counts.files, icon: <IconFile />, color: '#FF7D00' },
   ];
-  const duty = DUTY_LABEL[session?.activeDuty ?? ''] ?? '—';
+  const threeAdminsEnabled = session?.threeAdminsEnabled === true;
+  const duty = threeAdminsEnabled ? (DUTY_LABEL[session?.activeDuty ?? ''] ?? '—') : '';
 
   const columns = [
     { title: '#', dataIndex: 'index', width: 44, render: (_: unknown, __: LoginLog, i: number) => <span style={{ color: 'var(--color-text-3)' }}>{i + 1}</span> },
@@ -88,7 +89,7 @@ export default function Dashboard() {
       title: '时间', dataIndex: 'occurredAt', width: 110,
       render: (v: string) => dayjs(v).format('MM-DD HH:mm'),
     },
-  ];
+  ].filter((c) => threeAdminsEnabled || c.title !== '身份');
 
   return (
     <Spin loading={loading} style={{ width: '100%' }}>
@@ -97,7 +98,7 @@ export default function Dashboard() {
           <div>
             <Space align="center" size={12}>
               <span style={{ fontSize: 22, fontWeight: 600 }}>{greeting()}，{session?.nickname ?? ''}</span>
-              <Tag color="arcoblue">{duty}</Tag>
+              {threeAdminsEnabled && <Tag color="arcoblue">{duty}</Tag>}
             </Space>
             <div style={{ color: 'var(--color-text-3)', fontSize: 13, marginTop: 6 }}>
               {dayjs().format('YYYY年M月D日')} 星期{'日一二三四五六'[dayjs().day()]} · 以下是系统当前的运行情况
@@ -167,7 +168,9 @@ export default function Dashboard() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--color-text-3)' }}>姓名</span><span>{session?.nickname ?? '—'}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--color-text-3)' }}>登录账号</span><span>{session?.username ?? '—'}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--color-text-3)' }}>当前身份</span><Tag color="arcoblue" size="small">{duty}</Tag></div>
+              {threeAdminsEnabled && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--color-text-3)' }}>当前身份</span><Tag color="arcoblue" size="small">{duty}</Tag></div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: 'var(--color-text-3)' }}>可用功能</span><span>{links.length} 项</span></div>
             </div>
           </Card>
